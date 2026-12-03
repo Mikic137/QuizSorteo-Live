@@ -107,6 +107,7 @@
         <span style="color:var(--mut);font-size:0.84rem;">Link público para tus 70+ viewers: <strong id="pubUrl"></strong></span>
       </div>
       <div class="row-btns" style="margin-top:0;">
+        <button class="btn btn-gold" onclick="abrirModalQR()">📲 Código QR</button>
         <button class="btn btn-cyan" onclick="copiarLink()">📋 Copiar Link Público</button>
         <a href="{{ admin_path }}/logout" class="btn btn-mut" style="text-decoration:none;">Salir</a>
       </div>
@@ -166,11 +167,38 @@
       </div>
     </div>
 
+    <!-- MODAL QR PARA COMPARTIR EN DIRECTO -->
+    <div id="qrModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.78);z-index:999;align-items:center;justify-content:center;padding:16px;" onclick="if(event.target===this)cerrarModalQR()">
+      <div class="card" style="max-width:360px;width:100%;text-align:center;margin:0;border-color:rgba(251,191,36,0.5);">
+        <h2 style="margin-bottom:6px;">📲 Código QR para el Público</h2>
+        <p style="color:var(--mut);font-size:0.84rem;margin:0 0 14px;">Tus viewers pueden escanearlo o usar el enlace público.</p>
+        <div style="background:#fff;padding:12px;border-radius:14px;display:inline-block;margin-bottom:12px;">
+          <img id="adminQrImg" alt="Código QR" style="display:block;width:230px;height:230px;">
+        </div>
+        <div style="font-size:0.78rem;color:var(--cyan);word-break:break-all;margin-bottom:12px;" id="adminQrUrl"></div>
+        <div class="row-btns" style="justify-content:center;">
+          <a href="/qr" target="_blank" class="btn btn-cyan" style="text-decoration:none;">🖥️ Abrir pantalla QR</a>
+          <a href="/qr?obs=1" target="_blank" class="btn btn-gold" style="text-decoration:none;">🎬 Link QR para OBS</a>
+          <button class="btn btn-mut" onclick="cerrarModalQR()">Cerrar</button>
+        </div>
+      </div>
+    </div>
+
     <script>
       const $ = id => document.getElementById(id);
       $('pubUrl').textContent = location.origin + '/';
       let preguntasLocal = [];
       let editorCargado = false;
+
+      function abrirModalQR() {
+        const pub = location.origin + '/';
+        $('adminQrUrl').textContent = pub;
+        $('adminQrImg').src = 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=6&data=' + encodeURIComponent(pub);
+        $('qrModal').style.display = 'flex';
+      }
+      function cerrarModalQR() {
+        $('qrModal').style.display = 'none';
+      }
 
       function copiarLink() {
         navigator.clipboard.writeText(location.origin + '/');

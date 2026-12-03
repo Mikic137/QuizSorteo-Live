@@ -163,6 +163,12 @@ def index():
     return render_template("public.html")
 
 
+@app.route("/qr")
+def qr_page():
+    q = _obtener_cache()
+    return render_template("qr.html", titulo=q["titulo"], premio=q["premio"])
+
+
 @app.route("/api/quiz/estado")
 def api_estado_publico():
     q = _obtener_cache()
