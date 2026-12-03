@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Panel Privado — Quiz Sorteo</title>
+  <style>
+    :root {
+      --bg: #070a12;
+      --card: #111827;
+      --border: rgba(148, 163, 184, 0.2);
+      --gold: #fbbf24;
+      --cyan: #38bdf8;
+      --green: #22c55e;
+      --red: #ef4444;
+      --txt: #f8fafc;
+      --mut: #94a3b8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--txt);
+      font-family: "Segoe UI", system-ui, sans-serif;
+      padding: 20px 16px 50px;
+    }
+    .container { max-width: 1080px; margin: 0 auto; }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .grid { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 18px; }
+    @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+    h2 { margin: 0 0 12px; font-size: 1.08rem; color: var(--gold); }
+    input, select {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0b1020;
+      color: #fff;
+      margin-bottom: 8px;
+      font-size: 0.9rem;
+    }
+    .btn {
+      padding: 9px 14px;
+      border: 0;
+      border-radius: 8px;
+      font-weight: 800;
+      cursor: pointer;
+      font-size: 0.86rem;
+    }
+    .btn-cyan { background: var(--cyan); color: #082f49; }
+    .btn-green { background: var(--green); color: #052e16; }
+    .btn-gold { background: var(--gold); color: #451a03; }
+    .btn-red { background: var(--red); color: #fff; }
+    .btn-mut { background: #334155; color: #fff; }
+    .row-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .q-item {
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 10px;
+      padding: 10px;
+      margin-bottom: 10px;
+      background: rgba(255,255,255,0.02);
+    }
+    .opts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+    th { color: var(--mut); font-size: 0.76rem; text-transform: uppercase; }
+    .winner-box {
+      padding: 14px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, rgba(251,191,36,0.18), rgba(234,88,12,0.12));
+      border: 1px solid rgba(251,191,36,0.5);
+      margin-bottom: 14px;
+    }
+    .login-box { max-width: 360px; margin: 70px auto; text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    {% if not autenticado %}
+    <div class="card login-box">
+      <h2>🔒 Panel Privado del Sorteo</h2>
+      <p style="color:var(--mut);font-size:0.86rem;">Solo el anfitrión puede ver ganadores y editar el quiz. (PIN por defecto: <code>1370</code>)</p>
+      <form method="POST">
+        <input type="password" name="pin" placeholder="PIN de administrador" required autofocus>
+        <button type="submit" class="btn btn-gold" style="width:100%;">Entrar</button>
+      </form>
+      {% if error %}<p style="color:#f87171;font-size:0.85rem;">{{ error }}</p>{% endif %}
+    </div>
+    {% else %}
+    <div class="header">
+      <div>
+        <h1 style="margin:0;font-size:1.35rem;">👑 Panel Privado del Quiz</h1>
+        <span style="color:var(--mut);font-size:0.84rem;">Link público para tus 70+ viewers: <strong id="pubUrl"></strong></span>
+      </div>
+      <div class="row-btns" style="margin-top:0;">
+        <button class="btn btn-cyan" onclick="copiarLink()">📋 Copiar Link Público</button>
+        <a href="/admin/logout" class="btn btn-mut" style="text-decoration:none;">Salir</a>
+      </div>
+    </div>
+
+    <div class="grid">
+      <!-- COLUMNA IZQUIERDA: CONTROL Y EDITOR -->
+      <div>
+        <div class="card">
+          <h2>🎮 Control en Vivo</h2>
+          <div id="estadoVivo" style="font-size:0.9rem;margin-bottom:10px;">Cargando...</div>
+          <div class="row-btns">
+            <button class="btn btn-green" onclick="ctrl('abrir')">▶ Abrir Pregunta Actual</button>
+            <button class="btn btn-gold" onclick="ctrl('siguiente')">⏭ Siguiente Pregunta</button>
+            <button class="btn btn-mut" onclick="ctrl('cerrar')">🔒 Cerrar Pregunta</button>
+            <button class="btn btn-red" onclick="ctrl('finalizar')">🏁 Finalizar Quiz</button>
+            <button class="btn btn-mut" onclick="if(confirm('¿Borrar todas las respuestas?')) ctrl('reiniciar')">🔄 Reiniciar Todo</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>✏️ Crear / Editar Quiz y Preguntas</h2>
+          <label style="font-size:0.8rem;color:var(--mut);">Título del Sorteo</label>
+          <input id="edTitulo" placeholder="Ej: Sorteo Cuenta Dragon Ball Legends">
+          <label style="font-size:0.8rem;color:var(--mut);">Premio</label>
+          <input id="edPremio" placeholder="Ej: Cuenta DBL con Ultras">
+          <div id="preguntasEditor"></div>
+          <div class="row-btns">
+            <button class="btn btn-mut" onclick="agregarPregunta()">+ Agregar Pregunta</button>
+            <button class="btn btn-cyan" onclick="guardarQuiz()">💾 Guardar Cambios</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- COLUMNA DERECHA: GANADOR PRIVADO Y RANKING -->
+      <div>
+        <div class="card">
+          <h2>🏆 Ganador y Ranking Privado (<span id="lblParticipantes">0</span> participantes)</h2>
+          <div id="winnerBox" class="winner-box">Aún no hay respuestas registradas.</div>
+          <table>
+            <thead>
+              <tr><th>#</th><th>Usuario TikTok</th><th>Aciertos</th><th>Tiempo</th></tr>
+            </thead>
+            <tbody id="tbodyRanking"></tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <h2>⚡ Respuestas de la Pregunta Actual</h2>
+          <table>
+            <thead>
+              <tr><th>Usuario TikTok</th><th>Estado</th><th>Velocidad</th></tr>
+            </thead>
+            <tbody id="tbodyActual"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const $ = id => document.getElementById(id);
+      $('pubUrl').textContent = location.origin + '/';
+      let preguntasLocal = [];
+      let editorCargado = false;
+
+      function copiarLink() {
+        navigator.clipboard.writeText(location.origin + '/');
+        alert('Link público copiado: ' + location.origin + '/');
+      }
+
+      function renderEditor() {
+        const cont = $('preguntasEditor');
+        cont.innerHTML = preguntasLocal.map((p, idx) => `
+          <div class="q-item">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <strong>Pregunta ${idx + 1}</strong>
+              <button class="btn btn-red" style="padding:4px 8px;font-size:0.75rem;" onclick="eliminarPregunta(${idx})">Eliminar</button>
+            </div>
+            <input value="${p.texto.replace(/"/g, '&quot;')}" oninput="preguntasLocal[${idx}].texto=this.value" placeholder="Escribe la pregunta">
+            <div class="opts-grid">
+              ${[0,1,2,3].map(oi => `<input value="${(p.opciones[oi]||'').replace(/"/g, '&quot;')}" oninput="preguntasLocal[${idx}].opciones[${oi}]=this.value" placeholder="Opción ${['A','B','C','D'][oi]}">`).join('')}
+            </div>
+            <select onchange="preguntasLocal[${idx}].correcta=Number(this.value)">
+              ${[0,1,2,3].map(oi => `<option value="${oi}" ${Number(p.correcta)===oi?'selected':''}>Correcta: ${['A','B','C','D'][oi]}</option>`).join('')}
+            </select>
+          </div>
+        `).join('');
+      }
+
+      function agregarPregunta() {
+        preguntasLocal.push({ texto: '', opciones: ['', '', '', ''], correcta: 0 });
+        renderEditor();
+      }
+      function eliminarPregunta(idx) {
+        preguntasLocal.splice(idx, 1);
+        renderEditor();
+      }
+
+      async function guardarQuiz() {
+        const r = await fetch('/api/admin/guardar_quiz', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            titulo: $('edTitulo').value,
+            premio: $('edPremio').value,
+            preguntas: preguntasLocal
+          })
+        });
+        const d = await r.json();
+        alert(d.ok ? '✅ Quiz guardado.' : ('Error: ' + d.error));
+        refrescarAdmin();
+      }
+
+      async function ctrl(accion) {
+        await fetch('/api/admin/control', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ accion })
+        });
+        refrescarAdmin();
+      }
+
+      async function refrescarAdmin() {
+        try {
+          const r = await fetch('/api/admin/datos', { cache: 'no-store' });
+          const d = await r.json();
+          if (!d.ok) return;
+          const q = d.quiz;
+          if (!editorCargado) {
+            $('edTitulo').value = q.titulo;
+            $('edPremio').value = q.premio;
+            preguntasLocal = q.preguntas || [];
+            renderEditor();
+            editorCargado = true;
+          }
+          $('estadoVivo').innerHTML = `Estado: <strong>${q.estado.toUpperCase()}</strong> | Pregunta: <strong>${q.pregunta_actual + 1}/${q.preguntas.length}</strong> | ${q.pregunta_abierta ? '🟢 ABIERTA' : '🔴 CERRADA'}`;
+          $('lblParticipantes').textContent = d.total_participantes;
+
+          const rk = d.ranking || [];
+          if (rk.length && rk[0].aciertos > 0) {
+            const g = rk[0];
+            $('winnerBox').innerHTML = `🥇 <strong>GANADOR ACTUAL: @${g.tiktok}</strong><br><span style="font-size:0.86rem;">Aciertos: <strong>${g.aciertos}</strong> | Tiempo total en aciertos: <strong>${(g.tiempo_aciertos_ms/1000).toFixed(2)}s</strong> (${g.tiempo_aciertos_ms} ms)</span>`;
+          } else {
+            $('winnerBox').textContent = 'Aún no hay respuestas correctas registradas.';
+          }
+
+          $('tbodyRanking').innerHTML = rk.slice(0, 50).map((u, i) => `
+            <tr>
+              <td>${i + 1}</td>
+              <td><strong>@${u.tiktok}</strong></td>
+              <td>${u.aciertos}</td>
+              <td>${u.aciertos > 0 ? (u.tiempo_aciertos_ms / 1000).toFixed(2) + 's' : '–'}</td>
+            </tr>
+          `).join('');
+
+          $('tbodyActual').innerHTML = (d.respuestas_pregunta_actual || []).slice(0, 50).map(x => `
+            <tr>
+              <td><strong>@${x.tiktok}</strong></td>
+              <td>${x.es_correcta ? '✅ Correcta' : '❌ Incorrecta'}</td>
+              <td>${(x.tiempo_ms / 1000).toFixed(2)}s</td>
+            </tr>
+          `).join('');
+        } catch (e) {}
+      }
+
+      refrescarAdmin();
+      setInterval(refrescarAdmin, 1500);
+    </script>
+    {% endif %}
+  </div>
+</body>
+</html>

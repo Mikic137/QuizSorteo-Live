@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Quiz Sorteo — Dragon Ball Legends</title>
+  <style>
+    :root {
+      --bg: #080b14;
+      --card: #12172a;
+      --border: rgba(251, 191, 36, 0.25);
+      --gold: #fbbf24;
+      --cyan: #38bdf8;
+      --green: #22c55e;
+      --red: #ef4444;
+      --txt: #f8fafc;
+      --mut: #94a3b8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #1b1138 0%, var(--bg) 65%);
+      color: var(--txt);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      display: flex;
+      justify-content: center;
+      padding: 18px 14px 40px;
+    }
+    .wrap { width: 100%; max-width: 520px; }
+    .hero {
+      text-align: center;
+      padding: 18px 16px;
+      border-radius: 18px;
+      background: linear-gradient(145deg, rgba(24, 28, 52, 0.94), rgba(11, 14, 25, 0.96));
+      border: 1px solid var(--border);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      margin-bottom: 16px;
+    }
+    .badge-premio {
+      display: inline-block;
+      background: rgba(251, 191, 36, 0.16);
+      color: var(--gold);
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+    h1 { margin: 4px 0; font-size: 1.35rem; }
+    .sub { color: var(--mut); font-size: 0.85rem; margin: 0; }
+    .card {
+      background: var(--card);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
+    }
+    label { display: block; font-size: 0.85rem; font-weight: 700; margin-bottom: 8px; color: #e2e8f0; }
+    input[type="text"] {
+      width: 100%;
+      padding: 13px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      background: #0b1020;
+      color: #fff;
+      font-size: 1rem;
+      outline: none;
+    }
+    .btn {
+      width: 100%;
+      margin-top: 12px;
+      padding: 13px 16px;
+      border: 0;
+      border-radius: 12px;
+      font-size: 1rem;
+      font-weight: 800;
+      cursor: pointer;
+      background: linear-gradient(135deg, #f59e0b, #ea580c);
+      color: #111827;
+    }
+    .user-pill {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      padding: 8px 12px;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 10px;
+      font-size: 0.84rem;
+    }
+    .link-btn {
+      background: transparent;
+      border: 0;
+      color: var(--cyan);
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+    .q-meta { font-size: 0.78rem; color: var(--gold); font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; }
+    .q-text { font-size: 1.15rem; font-weight: 800; margin: 10px 0 16px; line-height: 1.35; }
+    .opts { display: grid; gap: 10px; }
+    .opt-btn {
+      width: 100%;
+      text-align: left;
+      padding: 14px 15px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: #1a2138;
+      color: #fff;
+      font-size: 0.96rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.1s ease, border-color 0.2s ease;
+    }
+    .opt-btn:active { transform: scale(0.98); }
+    .opt-btn:disabled { opacity: 0.65; cursor: not-allowed; }
+    .opt-btn.selected { border-color: var(--cyan); background: rgba(56, 189, 248, 0.18); }
+    .status-box {
+      text-align: center;
+      padding: 22px 12px;
+      color: var(--mut);
+      font-size: 0.95rem;
+    }
+    .ok-box {
+      margin-top: 14px;
+      padding: 12px;
+      border-radius: 12px;
+      text-align: center;
+      font-weight: 800;
+      font-size: 0.92rem;
+    }
+    .ok-box.good { background: rgba(34, 197, 94, 0.16); border: 1px solid rgba(34, 197, 94, 0.45); color: #86efac; }
+    .ok-box.bad { background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(239, 68, 68, 0.45); color: #fca5a5; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hero">
+      <div class="badge-premio" id="quizPremio">🏆 Sorteo DBL</div>
+      <h1 id="quizTitulo">Quiz en Vivo</h1>
+      <p class="sub">Responde correcto y lo más rápido posible para ganar.</p>
+    </div>
+
+    <!-- Paso 1: Usuario de TikTok -->
+    <div class="card" id="loginCard" style="display:none;">
+      <label for="tiktokInput">Escribe tu usuario exacto de TikTok para participar:</label>
+      <input type="text" id="tiktokInput" placeholder="@tu_usuario_tiktok" maxlength="32" autocomplete="off">
+      <button class="btn" id="btnEntrar">Entrar al Quiz</button>
+    </div>
+
+    <!-- Paso 2: Quiz en Vivo -->
+    <div class="card" id="quizCard" style="display:none;">
+      <div class="user-pill">
+        <span>TikTok: <strong id="lblUser">@usuario</strong></span>
+        <button class="link-btn" id="btnCambiarUser">Cambiar cuenta</button>
+      </div>
+      <div id="quizBody"></div>
+    </div>
+  </div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    let tiktokUser = localStorage.getItem('dbl_quiz_tiktok') || '';
+    let ultimaClave = '';
+
+    function normalizar(u) {
+      return String(u || '').trim().replace(/^@+/, '').replace(/[^a-zA-Z0-9._]/g, '').toLowerCase();
+    }
+
+    function mostrarVista() {
+      if (!tiktokUser) {
+        $('loginCard').style.display = 'block';
+        $('quizCard').style.display = 'none';
+      } else {
+        $('loginCard').style.display = 'none';
+        $('quizCard').style.display = 'block';
+        $('lblUser').textContent = '@' + tiktokUser;
+      }
+    }
+
+    $('btnEntrar').onclick = () => {
+      const u = normalizar($('tiktokInput').value);
+      if (u.length < 2) { alert('Escribe un usuario válido de TikTok.'); return; }
+      tiktokUser = u;
+      localStorage.setItem('dbl_quiz_tiktok', u);
+      ultimaClave = '';
+      mostrarVista();
+      consultar();
+    };
+
+    $('btnCambiarUser').onclick = () => {
+      localStorage.removeItem('dbl_quiz_tiktok');
+      tiktokUser = '';
+      ultimaClave = '';
+      mostrarVista();
+    };
+
+    async function responder(pregIdx, opIdx) {
+      const btns = document.querySelectorAll('.opt-btn');
+      btns.forEach(b => b.disabled = true);
+      try {
+        const res = await fetch('/api/quiz/responder', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tiktok: tiktokUser, pregunta_idx: pregIdx, opcion_idx: opIdx })
+        });
+        const d = await res.json();
+        if (!d.ok) {
+          alert(d.error || 'No se pudo enviar tu respuesta.');
+        }
+      } catch (e) {}
+      ultimaClave = '';
+      consultar();
+    }
+
+    async function consultar() {
+      try {
+        const q = tiktokUser ? ('?tiktok=' + encodeURIComponent(tiktokUser)) : '';
+        const res = await fetch('/api/quiz/estado' + q, { cache: 'no-store' });
+        const d = await res.json();
+        $('quizTitulo').textContent = d.titulo || 'Quiz en Vivo';
+        $('quizPremio').textContent = '🏆 Premio: ' + (d.premio || 'Cuenta DBL');
+
+        if (!tiktokUser) return;
+
+        const clave = JSON.stringify([d.estado, d.pregunta, d.ya_respondio, d.mi_respuesta]);
+        if (clave === ultimaClave) return;
+        ultimaClave = clave;
+
+        const body = $('quizBody');
+        if (d.estado === 'esperando') {
+          body.innerHTML = '<div class="status-box">⏳ <strong>Esperando al anfitrión...</strong><br>La primera pregunta aparecerá automáticamente aquí.</div>';
+        } else if (d.estado === 'finalizado') {
+          body.innerHTML = '<div class="status-box">🏁 <strong>¡Quiz Finalizado!</strong><br>El anfitrión está revisando al ganador en el directo.</div>';
+        } else if (d.pregunta) {
+          const p = d.pregunta;
+          let html = `<div class="q-meta">Pregunta ${p.idx + 1} de ${p.total}</div>`;
+          html += `<div class="q-text">${p.texto}</div>`;
+          if (!p.abierta && !d.ya_respondio) {
+            html += '<div class="status-box">🔒 Pregunta cerrada. Espera la siguiente ronda.</div>';
+          } else {
+            html += '<div class="opts">';
+            const letras = ['A', 'B', 'C', 'D'];
+            p.opciones.forEach((op, i) => {
+              const sel = d.mi_respuesta && d.mi_respuesta.opcion_idx === i ? 'selected' : '';
+              const dis = (d.ya_respondio || !p.abierta) ? 'disabled' : '';
+              html += `<button class="opt-btn ${sel}" ${dis} onclick="responder(${p.idx}, ${i})">${letras[i]}. ${op}</button>`;
+            });
+            html += '</div>';
+            if (d.ya_respondio && d.mi_respuesta) {
+              const seg = (d.mi_respuesta.tiempo_ms / 1000).toFixed(2);
+              html += d.mi_respuesta.es_correcta
+                ? `<div class="ok-box good">✅ ¡Respuesta correcta registrada en ${seg}s!</div>`
+                : `<div class="ok-box bad">❌ Respuesta incorrecta (${seg}s)</div>`;
+            }
+          }
+          body.innerHTML = html;
+        }
+      } catch (e) {}
+    }
+
+    mostrarVista();
+    consultar();
+    setInterval(consultar, 1200);
+  </script>
+</body>
+</html>
