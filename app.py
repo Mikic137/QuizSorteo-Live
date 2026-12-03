@@ -6,6 +6,7 @@
   controlar qué pregunta está abierta y ver en privado al ganador y tiempos exactos.
 - Diseñado para 70+ participantes simultáneos (SQLite WAL + caché en memoria para lectura).
 """
+import hmac
 import json
 import os
 import sqlite3
@@ -13,16 +14,24 @@ import threading
 import time
 from pathlib import Path
 
-from flask import Flask, jsonify, redirect, render_template, request, session, url_for
+from flask import Flask, abort, jsonify, redirect, render_template, request, session, url_for
 
 BASE_DIR = Path(__file__).parent
 DB_PATH = Path(os.environ.get("QUIZ_DB_PATH", str(BASE_DIR / "quiz_sorteo.db")))
-ADMIN_PIN = os.environ.get("ADMIN_PIN", "1370")
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD") or os.environ.get("ADMIN_PIN") or "DygettoQuiz#2026!"
+ADMIN_SLUG = os.environ.get("ADMIN_PATH", "acceso-anfitrion-9x4k").strip().strip("/")
+if not ADMIN_SLUG or ADMIN_SLUG == "admin":
+    ADMIN_SLUG = "acceso-anfitrion-9x4k"
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "dbl-quiz-sorteo-secret-2026")
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
 _lock = threading.Lock()
+_intentos_login = {}  # ip -> {"fails": int, "until": float}
+MAX_INTENTOS_LOGIN = 5
+BLOQUEO_SEG = 900  # 15 minutos
 
 
 def _conn():
@@ -251,22 +260,50 @@ def api_responder():
     )
 
 
-# ---------------- PANEL PRIVADO ADMIN ----------------
+# ---------------- PANEL PRIVADO ADMIN (RUTA SECRETA + CONTRASEÑA + ANTI FUERZA BRUTA) ----------------
 @app.route("/admin", methods=["GET", "POST"])
+def admin_bloqueado():
+    abort(404)
+
+
+@app.route(f"/{ADMIN_SLUG}", methods=["GET", "POST"])
 def admin_panel():
+    ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "0.0.0.0").split(",")[0].strip()
+    ahora = time.time()
     error = ""
+
+    with _lock:
+        reg = _intentos_login.get(ip)
+        if reg and reg["until"] > ahora:
+            rest = int((reg["until"] - ahora) / 60) + 1
+            return render_template(
+                "admin.html",
+                autenticado=False,
+                error=f"Demasiados intentos fallidos. Espera {rest} min.",
+                admin_path=f"/{ADMIN_SLUG}",
+            ), 429
+
     if request.method == "POST":
-        pin = str(request.form.get("pin", "")).strip()
-        if pin == ADMIN_PIN:
+        pwd = str(request.form.get("password", ""))
+        if hmac.compare_digest(pwd.encode("utf-8"), ADMIN_PASSWORD.encode("utf-8")):
+            with _lock:
+                _intentos_login.pop(ip, None)
             session["es_admin"] = True
             return redirect(url_for("admin_panel"))
-        error = "PIN incorrecto."
+        with _lock:
+            reg = _intentos_login.setdefault(ip, {"fails": 0, "until": 0.0})
+            reg["fails"] += 1
+            if reg["fails"] >= MAX_INTENTOS_LOGIN:
+                reg["until"] = ahora + BLOQUEO_SEG
+                reg["fails"] = 0
+        error = "Contraseña incorrecta."
+
     if not _es_admin():
-        return render_template("admin.html", autenticado=False, error=error)
-    return render_template("admin.html", autenticado=True, error="")
+        return render_template("admin.html", autenticado=False, error=error, admin_path=f"/{ADMIN_SLUG}")
+    return render_template("admin.html", autenticado=True, error="", admin_path=f"/{ADMIN_SLUG}")
 
 
-@app.route("/admin/logout")
+@app.route(f"/{ADMIN_SLUG}/logout")
 def admin_logout():
     session.pop("es_admin", None)
     return redirect(url_for("admin_panel"))

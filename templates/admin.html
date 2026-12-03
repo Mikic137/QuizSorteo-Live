@@ -93,9 +93,9 @@
     {% if not autenticado %}
     <div class="card login-box">
       <h2>🔒 Panel Privado del Sorteo</h2>
-      <p style="color:var(--mut);font-size:0.86rem;">Solo el anfitrión puede ver ganadores y editar el quiz. (PIN por defecto: <code>1370</code>)</p>
+      <p style="color:var(--mut);font-size:0.86rem;">Acceso exclusivo para el anfitrión del sorteo.</p>
       <form method="POST">
-        <input type="password" name="pin" placeholder="PIN de administrador" required autofocus>
+        <input type="password" name="password" placeholder="Contraseña de administrador" required autofocus autocomplete="current-password">
         <button type="submit" class="btn btn-gold" style="width:100%;">Entrar</button>
       </form>
       {% if error %}<p style="color:#f87171;font-size:0.85rem;">{{ error }}</p>{% endif %}
@@ -108,7 +108,7 @@
       </div>
       <div class="row-btns" style="margin-top:0;">
         <button class="btn btn-cyan" onclick="copiarLink()">📋 Copiar Link Público</button>
-        <a href="/admin/logout" class="btn btn-mut" style="text-decoration:none;">Salir</a>
+        <a href="{{ admin_path }}/logout" class="btn btn-mut" style="text-decoration:none;">Salir</a>
       </div>
     </div>
 
