@@ -3,12 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Panel Privado — Quiz Sorteo</title>
+  <title>Panel Stream — Quiz & Bot de Voz</title>
   <style>
     :root {
       --bg: #070a12;
+      --side: #0b101d;
       --card: #111827;
-      --border: rgba(148, 163, 184, 0.2);
+      --border: rgba(148, 163, 184, 0.18);
       --gold: #fbbf24;
       --cyan: #38bdf8;
       --green: #22c55e;
@@ -19,22 +20,131 @@
     * { box-sizing: border-box; }
     body {
       margin: 0;
+      min-height: 100vh;
       background: var(--bg);
       color: var(--txt);
-      font-family: "Segoe UI", system-ui, sans-serif;
-      padding: 20px 16px 50px;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
     }
-    .container { max-width: 1080px; margin: 0 auto; }
+    .login-wrap {
+      padding: 40px 16px;
+    }
+    .login-box { max-width: 360px; margin: 50px auto; text-align: center; }
+
+    /* Layout estilo Bot */
+    .shell {
+      display: grid;
+      grid-template-columns: 240px 1fr;
+      min-height: 100vh;
+    }
+    .sidebar {
+      background: var(--side);
+      border-right: 1px solid var(--border);
+      padding: 18px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .brand {
+      padding: 6px 8px 12px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 4px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 1.08rem;
+      color: var(--gold);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .brand small {
+      display: block;
+      margin-top: 3px;
+      color: var(--mut);
+      font-size: 0.76rem;
+    }
+    .nav-btn {
+      width: 100%;
+      text-align: left;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--mut);
+      font-weight: 700;
+      font-size: 0.9rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      transition: 0.15s;
+    }
+    .nav-btn:hover { background: rgba(255,255,255,0.04); color: var(--txt); }
+    .nav-btn.active {
+      background: rgba(251, 191, 36, 0.12);
+      border-color: rgba(251, 191, 36, 0.35);
+      color: var(--gold);
+    }
+    .pill {
+      font-size: 0.7rem;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.08);
+      color: var(--mut);
+      font-weight: 700;
+    }
+    .pill.live {
+      background: rgba(34, 197, 94, 0.2);
+      color: #4ade80;
+    }
+    .side-foot {
+      margin-top: auto;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      display: grid;
+      gap: 8px;
+    }
+    .main {
+      padding: 20px 22px 50px;
+      max-width: 1160px;
+      width: 100%;
+    }
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+
+    @media (max-width: 860px) {
+      .shell { grid-template-columns: 1fr; }
+      .sidebar {
+        border-right: 0;
+        border-bottom: 1px solid var(--border);
+        padding: 12px 14px;
+      }
+      .nav-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+      .side-foot {
+        grid-template-columns: repeat(3, 1fr);
+        margin-top: 6px;
+      }
+      .main { padding: 16px 14px 44px; }
+    }
+
     .header {
       display: flex;
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
       gap: 12px;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
     .grid { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 18px; }
-    @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+    .voz-grid { display: grid; grid-template-columns: 0.95fr 1.05fr; gap: 18px; }
+    @media (max-width: 860px) {
+      .grid, .voz-grid { grid-template-columns: 1fr; }
+    }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -42,24 +152,28 @@
       padding: 18px;
       margin-bottom: 16px;
     }
-    h2 { margin: 0 0 12px; font-size: 1.08rem; color: var(--gold); }
-    input, select {
+    h2 { margin: 0 0 12px; font-size: 1.06rem; color: var(--gold); }
+    label { display: block; font-size: 0.78rem; font-weight: 700; color: var(--mut); margin-bottom: 5px; }
+    input[type="text"], input[type="password"], input:not([type]), select {
       width: 100%;
       padding: 9px 11px;
       border-radius: 8px;
       border: 1px solid var(--border);
       background: #0b1020;
       color: #fff;
-      margin-bottom: 8px;
+      margin-bottom: 9px;
       font-size: 0.9rem;
     }
+    .toggles { display: flex; gap: 14px; flex-wrap: wrap; margin: 4px 0 12px; font-size: 0.85rem; }
+    .toggles label { display: inline-flex; align-items: center; gap: 6px; color: var(--txt); margin: 0; cursor: pointer; font-weight: 600; }
     .btn {
       padding: 9px 14px;
       border: 0;
       border-radius: 8px;
       font-weight: 800;
       cursor: pointer;
-      font-size: 0.86rem;
+      font-size: 0.85rem;
+      text-align: center;
     }
     .btn-cyan { background: var(--cyan); color: #082f49; }
     .btn-green { background: var(--green); color: #052e16; }
@@ -85,225 +199,435 @@
       border: 1px solid rgba(251,191,36,0.5);
       margin-bottom: 14px;
     }
-    .login-box { max-width: 360px; margin: 70px auto; text-align: center; }
+    .log-box {
+      max-height: 360px;
+      overflow-y: auto;
+      display: grid;
+      gap: 7px;
+      font-size: 0.82rem;
+      color: var(--mut);
+    }
+    .log-item {
+      padding: 8px 10px;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      color: var(--txt);
+    }
   </style>
 </head>
 <body>
-  <div class="container">
-    {% if not autenticado %}
+  {% if not autenticado %}
+  <div class="login-wrap">
     <div class="card login-box">
-      <h2>🔒 Panel Privado del Sorteo</h2>
-      <p style="color:var(--mut);font-size:0.86rem;">Acceso exclusivo para el anfitrión del sorteo.</p>
+      <h2>🔒 Panel Privado del Stream</h2>
+      <p style="color:var(--mut);font-size:0.86rem;">Acceso exclusivo para el anfitrión (Quiz + Bot de Voz).</p>
       <form method="POST">
         <input type="password" name="password" placeholder="Contraseña de administrador" required autofocus autocomplete="current-password">
         <button type="submit" class="btn btn-gold" style="width:100%;">Entrar</button>
       </form>
       {% if error %}<p style="color:#f87171;font-size:0.85rem;">{{ error }}</p>{% endif %}
     </div>
-    {% else %}
-    <div class="header">
-      <div>
-        <h1 style="margin:0;font-size:1.35rem;">👑 Panel Privado del Quiz</h1>
-        <span style="color:var(--mut);font-size:0.84rem;">Link público para tus 70+ viewers: <strong id="pubUrl"></strong></span>
+  </div>
+  {% else %}
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <h1>🤖 Panel Stream</h1>
+        <small>Quiz Sorteos + Bot de Voz IA</small>
       </div>
-      <div class="row-btns" style="margin-top:0;">
-        <button class="btn btn-gold" onclick="abrirModalQR()">📲 Código QR</button>
-        <button class="btn btn-cyan" onclick="copiarLink()">📋 Copiar Link Público</button>
+
+      <div class="nav-row">
+        <button type="button" class="nav-btn active" id="navQuiz" onclick="switchTab('quiz')">
+          <span>🏆 Quiz y Sorteo</span>
+        </button>
+        <button type="button" class="nav-btn" id="navVoz" onclick="switchTab('voz')">
+          <span>🎙️ Bot de Voz</span>
+          <span class="pill" id="sideVozBadge">Inactivo</span>
+        </button>
+      </div>
+
+      <div class="side-foot">
+        <button type="button" class="btn btn-gold" onclick="abrirModalQR()">📲 Código QR</button>
+        <button type="button" class="btn btn-cyan" onclick="copiarLink()">📋 Link Público</button>
         <a href="{{ admin_path }}/logout" class="btn btn-mut" style="text-decoration:none;">Salir</a>
       </div>
-    </div>
+    </aside>
 
-    <div class="grid">
-      <!-- COLUMNA IZQUIERDA: CONTROL Y EDITOR -->
-      <div>
-        <div class="card">
-          <h2>🎮 Control en Vivo</h2>
-          <div id="estadoVivo" style="font-size:0.9rem;margin-bottom:10px;">Cargando...</div>
-          <div class="row-btns">
-            <button class="btn btn-green" onclick="ctrl('abrir')">▶ Abrir Pregunta Actual</button>
-            <button class="btn btn-gold" onclick="ctrl('siguiente')">⏭ Siguiente Pregunta</button>
-            <button class="btn btn-mut" onclick="ctrl('cerrar')">🔒 Cerrar Pregunta</button>
-            <button class="btn btn-red" onclick="ctrl('finalizar')">🏁 Finalizar Quiz</button>
-            <button class="btn btn-mut" onclick="if(confirm('¿Borrar todas las respuestas?')) ctrl('reiniciar')">🔄 Reiniciar Todo</button>
+    <main class="main">
+      <!-- PESTAÑA 1: QUIZ Y SORTEO -->
+      <section class="tab-pane active" id="tabQuiz">
+        <div class="header">
+          <div>
+            <h1 style="margin:0;font-size:1.3rem;">👑 Control de Quiz y Sorteo</h1>
+            <span style="color:var(--mut);font-size:0.84rem;">Link público para viewers: <strong id="pubUrl"></strong></span>
           </div>
         </div>
 
-        <div class="card">
-          <h2>✏️ Crear / Editar Quiz y Preguntas</h2>
-          <label style="font-size:0.8rem;color:var(--mut);">Título del Sorteo</label>
-          <input id="edTitulo" placeholder="Ej: Sorteo Cuenta Dragon Ball Legends">
-          <label style="font-size:0.8rem;color:var(--mut);">Premio</label>
-          <input id="edPremio" placeholder="Ej: Cuenta DBL con Ultras">
-          <div id="preguntasEditor"></div>
-          <div class="row-btns">
-            <button class="btn btn-mut" onclick="agregarPregunta()">+ Agregar Pregunta</button>
-            <button class="btn btn-cyan" onclick="guardarQuiz()">💾 Guardar Cambios</button>
+        <div class="grid">
+          <div>
+            <div class="card">
+              <h2>🎮 Control en Vivo</h2>
+              <div id="estadoVivo" style="font-size:0.9rem;margin-bottom:10px;">Cargando...</div>
+              <div class="row-btns">
+                <button class="btn btn-green" onclick="ctrl('abrir')">▶ Abrir Pregunta Actual</button>
+                <button class="btn btn-gold" onclick="ctrl('siguiente')">⏭ Siguiente Pregunta</button>
+                <button class="btn btn-mut" onclick="ctrl('cerrar')">🔒 Cerrar Pregunta</button>
+                <button class="btn btn-red" onclick="ctrl('finalizar')">🏁 Finalizar Quiz</button>
+                <button class="btn btn-mut" onclick="if(confirm('¿Borrar todas las respuestas?')) ctrl('reiniciar')">🔄 Reiniciar Todo</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <h2>✏️ Crear / Editar Quiz y Preguntas</h2>
+              <label>Título del Sorteo</label>
+              <input id="edTitulo" placeholder="Ej: Sorteo Cuenta Dragon Ball Legends">
+              <label>Premio</label>
+              <input id="edPremio" placeholder="Ej: Cuenta DBL con Ultras">
+              <div id="preguntasEditor"></div>
+              <div class="row-btns">
+                <button class="btn btn-mut" onclick="agregarPregunta()">+ Agregar Pregunta</button>
+                <button class="btn btn-cyan" onclick="guardarQuiz()">💾 Guardar Cambios</button>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="card">
+              <h2>🏆 Ganador y Ranking Privado (<span id="lblParticipantes">0</span> participantes)</h2>
+              <div id="winnerBox" class="winner-box">Aún no hay respuestas registradas.</div>
+              <table>
+                <thead>
+                  <tr><th>#</th><th>Usuario TikTok</th><th>Aciertos</th><th>Tiempo</th></tr>
+                </thead>
+                <tbody id="tbodyRanking"></tbody>
+              </table>
+            </div>
+
+            <div class="card">
+              <h2>⚡ Respuestas de la Pregunta Actual</h2>
+              <table>
+                <thead>
+                  <tr><th>Usuario TikTok</th><th>Estado</th><th>Velocidad</th></tr>
+                </thead>
+                <tbody id="tbodyActual"></tbody>
+              </table>
+            </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      <!-- COLUMNA DERECHA: GANADOR PRIVADO Y RANKING -->
-      <div>
-        <div class="card">
-          <h2>🏆 Ganador y Ranking Privado (<span id="lblParticipantes">0</span> participantes)</h2>
-          <div id="winnerBox" class="winner-box">Aún no hay respuestas registradas.</div>
-          <table>
-            <thead>
-              <tr><th>#</th><th>Usuario TikTok</th><th>Aciertos</th><th>Tiempo</th></tr>
-            </thead>
-            <tbody id="tbodyRanking"></tbody>
-          </table>
+      <!-- PESTAÑA 2: BOT DE VOZ MULTI-STREAM (GOKU FISH AUDIO) -->
+      <section class="tab-pane" id="tabVoz">
+        <div class="header">
+          <div>
+            <h1 style="margin:0;font-size:1.3rem;">🎙️ Bot de Voz Multi-Stream</h1>
+            <span style="color:var(--mut);font-size:0.84rem;">Lee comentarios y regalos en vivo (sigue sonando aunque cambies a la pestaña de Quiz).</span>
+          </div>
         </div>
 
-        <div class="card">
-          <h2>⚡ Respuestas de la Pregunta Actual</h2>
-          <table>
-            <thead>
-              <tr><th>Usuario TikTok</th><th>Estado</th><th>Velocidad</th></tr>
-            </thead>
-            <tbody id="tbodyActual"></tbody>
-          </table>
-        </div>
-      </div>
-    </div>
+        <div class="voz-grid">
+          <div class="card">
+            <h2>⚙️ Canales y Voz IA</h2>
+            <label for="inTiktok">TikTok (@usuario)</label>
+            <input type="text" id="inTiktok" placeholder="Ej: dygettito137">
 
-    <!-- MODAL QR PARA COMPARTIR EN DIRECTO -->
-    <div id="qrModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.78);z-index:999;align-items:center;justify-content:center;padding:16px;" onclick="if(event.target===this)cerrarModalQR()">
-      <div class="card" style="max-width:360px;width:100%;text-align:center;margin:0;border-color:rgba(251,191,36,0.5);">
-        <h2 style="margin-bottom:6px;">📲 Código QR para el Público</h2>
-        <p style="color:var(--mut);font-size:0.84rem;margin:0 0 14px;">Tus viewers pueden escanearlo o usar el enlace público.</p>
-        <div style="background:#fff;padding:12px;border-radius:14px;display:inline-block;margin-bottom:12px;">
-          <img id="adminQrImg" alt="Código QR" style="display:block;width:230px;height:230px;">
-        </div>
-        <div style="font-size:0.78rem;color:var(--cyan);word-break:break-all;margin-bottom:12px;" id="adminQrUrl"></div>
-        <div class="row-btns" style="justify-content:center;">
-          <a href="/qr" target="_blank" class="btn btn-cyan" style="text-decoration:none;">🖥️ Abrir pantalla QR</a>
-          <a href="/qr?obs=1" target="_blank" class="btn btn-gold" style="text-decoration:none;">🎬 Link QR para OBS</a>
-          <button class="btn btn-mut" onclick="cerrarModalQR()">Cerrar</button>
-        </div>
-      </div>
-    </div>
+            <label for="inKick">Kick (canal)</label>
+            <input type="text" id="inKick" placeholder="Ej: dygetto">
 
-    <script>
-      const $ = id => document.getElementById(id);
-      $('pubUrl').textContent = location.origin + '/';
-      let preguntasLocal = [];
-      let editorCargado = false;
+            <label for="inTwitch">Twitch (canal)</label>
+            <input type="text" id="inTwitch" placeholder="Ej: dygetto">
 
-      function abrirModalQR() {
-        const pub = location.origin + '/';
-        $('adminQrUrl').textContent = pub;
-        $('adminQrImg').src = 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=6&data=' + encodeURIComponent(pub);
-        $('qrModal').style.display = 'flex';
-      }
-      function cerrarModalQR() {
-        $('qrModal').style.display = 'none';
-      }
-
-      function copiarLink() {
-        navigator.clipboard.writeText(location.origin + '/');
-        alert('Link público copiado: ' + location.origin + '/');
-      }
-
-      function renderEditor() {
-        const cont = $('preguntasEditor');
-        cont.innerHTML = preguntasLocal.map((p, idx) => `
-          <div class="q-item">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-              <strong>Pregunta ${idx + 1}</strong>
-              <button class="btn btn-red" style="padding:4px 8px;font-size:0.75rem;" onclick="eliminarPregunta(${idx})">Eliminar</button>
-            </div>
-            <input value="${p.texto.replace(/"/g, '&quot;')}" oninput="preguntasLocal[${idx}].texto=this.value" placeholder="Escribe la pregunta">
-            <div class="opts-grid">
-              ${[0,1,2,3].map(oi => `<input value="${(p.opciones[oi]||'').replace(/"/g, '&quot;')}" oninput="preguntasLocal[${idx}].opciones[${oi}]=this.value" placeholder="Opción ${['A','B','C','D'][oi]}">`).join('')}
-            </div>
-            <select onchange="preguntasLocal[${idx}].correcta=Number(this.value)">
-              ${[0,1,2,3].map(oi => `<option value="${oi}" ${Number(p.correcta)===oi?'selected':''}>Correcta: ${['A','B','C','D'][oi]}</option>`).join('')}
+            <label for="inVoz">Voz del Bot</label>
+            <select id="inVoz">
+              {% for vid, vname in voces.items() %}
+              <option value="{{ vid }}">{{ vname }}</option>
+              {% endfor %}
             </select>
+
+            <div class="toggles">
+              <label><input type="checkbox" id="chkCom" checked> Leer comentarios</label>
+              <label><input type="checkbox" id="chkReg" checked> Leer regalos</label>
+            </div>
+
+            <button type="button" class="btn btn-green" id="btnStartVoz" style="width:100%;padding:12px;">▶ Iniciar Bot de Voz</button>
+            <button type="button" class="btn btn-red" id="btnStopVoz" style="width:100%;padding:12px;display:none;">⏹ Detener Bot de Voz</button>
           </div>
-        `).join('');
-      }
 
-      function agregarPregunta() {
-        preguntasLocal.push({ texto: '', opciones: ['', '', '', ''], correcta: 0 });
-        renderEditor();
-      }
-      function eliminarPregunta(idx) {
-        preguntasLocal.splice(idx, 1);
-        renderEditor();
-      }
-
-      async function guardarQuiz() {
-        const r = await fetch('/api/admin/guardar_quiz', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            titulo: $('edTitulo').value,
-            premio: $('edPremio').value,
-            preguntas: preguntasLocal
-          })
-        });
-        const d = await r.json();
-        alert(d.ok ? '✅ Quiz guardado.' : ('Error: ' + d.error));
-        refrescarAdmin();
-      }
-
-      async function ctrl(accion) {
-        await fetch('/api/admin/control', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ accion })
-        });
-        refrescarAdmin();
-      }
-
-      async function refrescarAdmin() {
-        try {
-          const r = await fetch('/api/admin/datos', { cache: 'no-store' });
-          const d = await r.json();
-          if (!d.ok) return;
-          const q = d.quiz;
-          if (!editorCargado) {
-            $('edTitulo').value = q.titulo;
-            $('edPremio').value = q.premio;
-            preguntasLocal = q.preguntas || [];
-            renderEditor();
-            editorCargado = true;
-          }
-          $('estadoVivo').innerHTML = `Estado: <strong>${q.estado.toUpperCase()}</strong> | Pregunta: <strong>${q.pregunta_actual + 1}/${q.preguntas.length}</strong> | ${q.pregunta_abierta ? '🟢 ABIERTA' : '🔴 CERRADA'}`;
-          $('lblParticipantes').textContent = d.total_participantes;
-
-          const rk = d.ranking || [];
-          if (rk.length && rk[0].aciertos > 0) {
-            const g = rk[0];
-            $('winnerBox').innerHTML = `🥇 <strong>GANADOR ACTUAL: @${g.tiktok}</strong><br><span style="font-size:0.86rem;">Aciertos: <strong>${g.aciertos}</strong> | Tiempo total en aciertos: <strong>${(g.tiempo_aciertos_ms/1000).toFixed(2)}s</strong> (${g.tiempo_aciertos_ms} ms)</span>`;
-          } else {
-            $('winnerBox').textContent = 'Aún no hay respuestas correctas registradas.';
-          }
-
-          $('tbodyRanking').innerHTML = rk.slice(0, 50).map((u, i) => `
-            <tr>
-              <td>${i + 1}</td>
-              <td><strong>@${u.tiktok}</strong></td>
-              <td>${u.aciertos}</td>
-              <td>${u.aciertos > 0 ? (u.tiempo_aciertos_ms / 1000).toFixed(2) + 's' : '–'}</td>
-            </tr>
-          `).join('');
-
-          $('tbodyActual').innerHTML = (d.respuestas_pregunta_actual || []).slice(0, 50).map(x => `
-            <tr>
-              <td><strong>@${x.tiktok}</strong></td>
-              <td>${x.es_correcta ? '✅ Correcta' : '❌ Incorrecta'}</td>
-              <td>${(x.tiempo_ms / 1000).toFixed(2)}s</td>
-            </tr>
-          `).join('');
-        } catch (e) {}
-      }
-
-      refrescarAdmin();
-      setInterval(refrescarAdmin, 1500);
-    </script>
-    {% endif %}
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+              <h2 style="margin:0;">📡 Actividad en Vivo</h2>
+              <span id="lblEstadoVoz" class="pill">Inactivo</span>
+            </div>
+            <div class="log-box" id="logBoxVoz">
+              <div style="color:var(--mut);">Conecta al menos un canal y pulsa Iniciar Bot de Voz.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
   </div>
+
+  <!-- MODAL QR PARA COMPARTIR EN DIRECTO -->
+  <div id="qrModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.78);z-index:999;align-items:center;justify-content:center;padding:16px;" onclick="if(event.target===this)cerrarModalQR()">
+    <div class="card" style="max-width:360px;width:100%;text-align:center;margin:0;border-color:rgba(251,191,36,0.5);">
+      <h2 style="margin-bottom:6px;">📲 Código QR para el Público</h2>
+      <p style="color:var(--mut);font-size:0.84rem;margin:0 0 14px;">Tus viewers pueden escanearlo o usar el enlace público.</p>
+      <div style="background:#fff;padding:12px;border-radius:14px;display:inline-block;margin-bottom:12px;">
+        <img id="adminQrImg" alt="Código QR" style="display:block;width:230px;height:230px;">
+      </div>
+      <div style="font-size:0.78rem;color:var(--cyan);word-break:break-all;margin-bottom:12px;" id="adminQrUrl"></div>
+      <div class="row-btns" style="justify-content:center;">
+        <a href="/qr" target="_blank" class="btn btn-cyan" style="text-decoration:none;">🖥️ Abrir pantalla QR</a>
+        <a href="/qr?obs=1" target="_blank" class="btn btn-gold" style="text-decoration:none;">🎬 Link QR para OBS</a>
+        <button class="btn btn-mut" onclick="cerrarModalQR()">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    $('pubUrl').textContent = location.origin + '/';
+
+    function switchTab(tab) {
+      const isQuiz = tab === 'quiz';
+      $('tabQuiz').classList.toggle('active', isQuiz);
+      $('tabVoz').classList.toggle('active', !isQuiz);
+      $('navQuiz').classList.toggle('active', isQuiz);
+      $('navVoz').classList.toggle('active', !isQuiz);
+    }
+
+    // ===== QUIZ Y SORTEO =====
+    let preguntasLocal = [];
+    let editorCargado = false;
+
+    function abrirModalQR() {
+      const pub = location.origin + '/';
+      $('adminQrUrl').textContent = pub;
+      $('adminQrImg').src = 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=6&data=' + encodeURIComponent(pub);
+      $('qrModal').style.display = 'flex';
+    }
+    function cerrarModalQR() {
+      $('qrModal').style.display = 'none';
+    }
+
+    function copiarLink() {
+      navigator.clipboard.writeText(location.origin + '/');
+      alert('Link público copiado: ' + location.origin + '/');
+    }
+
+    function renderEditor() {
+      const cont = $('preguntasEditor');
+      cont.innerHTML = preguntasLocal.map((p, idx) => `
+        <div class="q-item">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <strong>Pregunta ${idx + 1}</strong>
+            <button class="btn btn-red" style="padding:4px 8px;font-size:0.75rem;" onclick="eliminarPregunta(${idx})">Eliminar</button>
+          </div>
+          <input value="${p.texto.replace(/"/g, '&quot;')}" oninput="preguntasLocal[${idx}].texto=this.value" placeholder="Escribe la pregunta">
+          <div class="opts-grid">
+            ${[0,1,2,3].map(oi => `<input value="${(p.opciones[oi]||'').replace(/"/g, '&quot;')}" oninput="preguntasLocal[${idx}].opciones[${oi}]=this.value" placeholder="Opción ${['A','B','C','D'][oi]}">`).join('')}
+          </div>
+          <select onchange="preguntasLocal[${idx}].correcta=Number(this.value)">
+            ${[0,1,2,3].map(oi => `<option value="${oi}" ${Number(p.correcta)===oi?'selected':''}>Correcta: ${['A','B','C','D'][oi]}</option>`).join('')}
+          </select>
+        </div>
+      `).join('');
+    }
+
+    function agregarPregunta() {
+      preguntasLocal.push({ texto: '', opciones: ['', '', '', ''], correcta: 0 });
+      renderEditor();
+    }
+    function eliminarPregunta(idx) {
+      preguntasLocal.splice(idx, 1);
+      renderEditor();
+    }
+
+    async function guardarQuiz() {
+      const r = await fetch('/api/admin/guardar_quiz', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          titulo: $('edTitulo').value,
+          premio: $('edPremio').value,
+          preguntas: preguntasLocal
+        })
+      });
+      const d = await r.json();
+      alert(d.ok ? '✅ Quiz guardado.' : ('Error: ' + d.error));
+      refrescarAdmin();
+    }
+
+    async function ctrl(accion) {
+      await fetch('/api/admin/control', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accion })
+      });
+      refrescarAdmin();
+    }
+
+    async function refrescarAdmin() {
+      try {
+        const r = await fetch('/api/admin/datos', { cache: 'no-store' });
+        const d = await r.json();
+        if (!d.ok) return;
+        const q = d.quiz;
+        if (!editorCargado) {
+          $('edTitulo').value = q.titulo;
+          $('edPremio').value = q.premio;
+          preguntasLocal = q.preguntas || [];
+          renderEditor();
+          editorCargado = true;
+        }
+        $('estadoVivo').innerHTML = `Estado: <strong>${q.estado.toUpperCase()}</strong> | Pregunta: <strong>${q.pregunta_actual + 1}/${q.preguntas.length}</strong> | ${q.pregunta_abierta ? '🟢 ABIERTA' : '🔴 CERRADA'}`;
+        $('lblParticipantes').textContent = d.total_participantes;
+
+        const rk = d.ranking || [];
+        if (rk.length && rk[0].aciertos > 0) {
+          const g = rk[0];
+          $('winnerBox').innerHTML = `🥇 <strong>GANADOR ACTUAL: @${g.tiktok}</strong><br><span style="font-size:0.86rem;">Aciertos: <strong>${g.aciertos}</strong> | Tiempo total en aciertos: <strong>${(g.tiempo_aciertos_ms/1000).toFixed(2)}s</strong> (${g.tiempo_aciertos_ms} ms)</span>`;
+        } else {
+          $('winnerBox').textContent = 'Aún no hay respuestas correctas registradas.';
+        }
+
+        $('tbodyRanking').innerHTML = rk.slice(0, 50).map((u, i) => `
+          <tr>
+            <td>${i + 1}</td>
+            <td><strong>@${u.tiktok}</strong></td>
+            <td>${u.aciertos}</td>
+            <td>${u.aciertos > 0 ? (u.tiempo_aciertos_ms / 1000).toFixed(2) + 's' : '–'}</td>
+          </tr>
+        `).join('');
+
+        $('tbodyActual').innerHTML = (d.respuestas_pregunta_actual || []).slice(0, 50).map(x => `
+          <tr>
+            <td><strong>@${x.tiktok}</strong></td>
+            <td>${x.es_correcta ? '✅ Correcta' : '❌ Incorrecta'}</td>
+            <td>${(x.tiempo_ms / 1000).toFixed(2)}s</td>
+          </tr>
+        `).join('');
+      } catch (e) {}
+    }
+
+    refrescarAdmin();
+    setInterval(refrescarAdmin, 1500);
+
+    // ===== BOT DE VOZ MULTI-STREAM =====
+    let vozSid = null;
+    let vozPollTimer = null;
+    const colaAudio = [];
+    let reproduciendo = false;
+    const vozPlayer = new Audio();
+
+    ['inTiktok', 'inKick', 'inTwitch', 'inVoz'].forEach(k => {
+      const saved = localStorage.getItem('sv_' + k);
+      if (saved && $(k)) $(k).value = saved;
+    });
+
+    function setEstadoVoz(texto, live) {
+      $('lblEstadoVoz').textContent = texto;
+      $('sideVozBadge').textContent = texto;
+      $('lblEstadoVoz').classList.toggle('live', !!live);
+      $('sideVozBadge').classList.toggle('live', !!live);
+    }
+
+    function addVozLog(txt) {
+      const div = document.createElement('div');
+      div.className = 'log-item';
+      div.textContent = txt;
+      $('logBoxVoz').prepend(div);
+      while ($('logBoxVoz').children.length > 30) $('logBoxVoz').lastChild.remove();
+    }
+
+    function siguienteAudio() {
+      if (reproduciendo || !colaAudio.length) return;
+      reproduciendo = true;
+      const url = colaAudio.shift();
+      vozPlayer.src = url;
+      vozPlayer.play().catch(() => {
+        reproduciendo = false;
+        siguienteAudio();
+      });
+    }
+    vozPlayer.onended = () => { reproduciendo = false; siguienteAudio(); };
+    vozPlayer.onerror = () => { reproduciendo = false; siguienteAudio(); };
+
+    async function pollVoz() {
+      if (!vozSid) return;
+      try {
+        const r = await fetch('/api/voz/session/events/' + vozSid, { cache: 'no-store' });
+        const d = await r.json();
+        if (!d.ok || !d.running) {
+          detenerVozUI();
+          return;
+        }
+        (d.events || []).forEach(ev => {
+          if (ev.type === 'audio') {
+            colaAudio.push(ev.url);
+            siguienteAudio();
+            addVozLog(ev.text);
+          } else if (ev.type === 'log') {
+            addVozLog(ev.msg);
+          }
+        });
+      } catch (e) {}
+    }
+
+    function detenerVozUI() {
+      clearInterval(vozPollTimer);
+      vozPollTimer = null;
+      vozSid = null;
+      $('btnStartVoz').style.display = 'block';
+      $('btnStopVoz').style.display = 'none';
+      setEstadoVoz('Detenido', false);
+    }
+
+    $('btnStartVoz').onclick = async () => {
+      try { vozPlayer.play().catch(()=>{}); } catch(e){}
+      ['inTiktok', 'inKick', 'inTwitch', 'inVoz'].forEach(k => {
+        localStorage.setItem('sv_' + k, $(k).value.trim());
+      });
+      $('logBoxVoz').innerHTML = '';
+      setEstadoVoz('Conectando...', false);
+      const r = await fetch('/api/voz/session/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tiktok: $('inTiktok').value,
+          kick: $('inKick').value,
+          twitch: $('inTwitch').value,
+          voz: $('inVoz').value,
+          leer_comentarios: $('chkCom').checked,
+          leer_regalos: $('chkReg').checked,
+          cooldown: 5
+        })
+      });
+      const d = await r.json();
+      if (!d.ok) {
+        alert(d.error || 'Error iniciando');
+        setEstadoVoz('Inactivo', false);
+        return;
+      }
+      vozSid = d.sid;
+      $('btnStartVoz').style.display = 'none';
+      $('btnStopVoz').style.display = 'block';
+      setEstadoVoz('En vivo', true);
+      vozPollTimer = setInterval(pollVoz, 1400);
+    };
+
+    $('btnStopVoz').onclick = async () => {
+      if (vozSid) {
+        await fetch('/api/voz/session/stop', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sid: vozSid })
+        }).catch(()=>{});
+      }
+      detenerVozUI();
+    };
+  </script>
+  {% endif %}
 </body>
 </html>

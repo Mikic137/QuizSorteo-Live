@@ -308,8 +308,8 @@ def admin_panel():
         error = "Contraseña incorrecta."
 
     if not _es_admin():
-        return render_template("admin.html", autenticado=False, error=error, admin_path=f"/{ADMIN_SLUG}")
-    return render_template("admin.html", autenticado=True, error="", admin_path=f"/{ADMIN_SLUG}")
+        return render_template("admin.html", autenticado=False, error=error, admin_path=f"/{ADMIN_SLUG}", voces={})
+    return render_template("admin.html", autenticado=True, error="", admin_path=f"/{ADMIN_SLUG}", voces=voz_beta.VOCES)
 
 
 @app.route(f"/{ADMIN_SLUG}/logout")
