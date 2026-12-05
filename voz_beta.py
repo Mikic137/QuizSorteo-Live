@@ -1,6 +1,7 @@
 """StreamVoz Beta — Blueprint ligero Multi-Stream TTS en la nube (1 sola página /voz)."""
 import asyncio
 import json
+import os
 import queue
 import re
 import secrets
@@ -44,7 +45,18 @@ _GROSERIAS = (
 )
 _LEET = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s"})
 
+FISH_VOICES = {
+    "fish:goku": {
+        "label": "🥋 Goku (Voz IA - Fish Audio)",
+        "model_id": os.environ.get("FISH_GOKU_MODEL_ID", "9f850ee9ada24b20a6866825eaefd3f8").strip(),
+        "fallback": "es-MX-JorgeNeural",
+        "pitch": "+2Hz",
+        "rate": "0%",
+    },
+}
+
 VOCES = {
+    "fish:goku": "🥋 Goku (Voz IA - Fish Audio)",
     "es-MX-JorgeNeural": "Jorge (México - Masculina)",
     "es-MX-DaliaNeural": "Dalia (México - Femenina)",
     "es-ES-AlvaroNeural": "Álvaro (España - Masculina)",
@@ -96,8 +108,37 @@ def guardar_audio(mp3_bytes):
     return aid
 
 
-async def _tts_bytes(texto, voz):
-    comm = edge_tts.Communicate(texto, voz)
+def _get_fish_api_key():
+    return (os.environ.get("FISH_AUDIO_API_KEY") or os.environ.get("FISH_API_KEY") or "").strip()
+
+
+def _fish_audio_tts(texto, model_id, api_key):
+    payload = json.dumps({
+        "text": texto,
+        "reference_id": model_id,
+        "format": "mp3",
+        "latency": "normal",
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        "https://api.fish.audio/v1/tts",
+        data=payload,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "model": os.environ.get("FISH_AUDIO_MODEL_NAME", "s2.1-pro-free").strip(),
+            "User-Agent": "StreamVoz/1.0",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=18) as resp:
+        if resp.status == 200:
+            data = resp.read()
+            if data and len(data) > 500:
+                return data
+    raise RuntimeError("Respuesta vacía de Fish Audio")
+
+
+async def _tts_bytes(texto, voz, pitch="+0Hz", rate="+0%"):
+    comm = edge_tts.Communicate(texto, voz, pitch=pitch, rate=rate)
     chunks = []
     async for chunk in comm.stream():
         if chunk["type"] == "audio":
@@ -119,6 +160,7 @@ class StreamSession:
         self.events = queue.Queue(maxsize=40)
         self.tts_q = queue.Queue(maxsize=25)
         self.user_cd = {}
+        self._warned_no_fish_key = False
 
     def push_event(self, ev):
         try:
@@ -171,10 +213,25 @@ class StreamSession:
             except queue.Empty:
                 continue
             try:
-                voz = self.cfg.get("voz", "es-MX-JorgeNeural")
+                voz = self.cfg.get("voz", "fish:goku")
                 if voz not in VOCES:
-                    voz = "es-MX-JorgeNeural"
-                mp3 = loop.run_until_complete(_tts_bytes(texto_hablar, voz))
+                    voz = "fish:goku"
+                mp3 = None
+                if voz in FISH_VOICES:
+                    fcfg = FISH_VOICES[voz]
+                    api_key = _get_fish_api_key()
+                    if api_key and fcfg["model_id"]:
+                        try:
+                            mp3 = _fish_audio_tts(texto_hablar, fcfg["model_id"], api_key)
+                        except Exception:
+                            self.push_event({"type": "log", "msg": "⚠️ Fish Audio falló temporalmente, usando voz de respaldo."})
+                    elif not self._warned_no_fish_key:
+                        self._warned_no_fish_key = True
+                        self.push_event({"type": "log", "msg": "⚠️ Falta FISH_AUDIO_API_KEY en el servidor; usando voz de respaldo."})
+                    if not mp3:
+                        mp3 = loop.run_until_complete(_tts_bytes(texto_hablar, fcfg["fallback"], fcfg["pitch"], fcfg["rate"]))
+                else:
+                    mp3 = loop.run_until_complete(_tts_bytes(texto_hablar, voz))
                 if mp3:
                     aid = guardar_audio(mp3)
                     self.push_event({
@@ -359,7 +416,7 @@ def api_voz_start():
         "tiktok": tt,
         "kick": kk,
         "twitch": tw,
-        "voz": str(d.get("voz") or "es-MX-JorgeNeural"),
+        "voz": str(d.get("voz") or "fish:goku"),
         "leer_comentarios": bool(d.get("leer_comentarios", True)),
         "leer_regalos": bool(d.get("leer_regalos", True)),
         "cooldown": max(0, min(60, int(d.get("cooldown", 5)))),
