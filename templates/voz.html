@@ -140,18 +140,27 @@
       while ($('logBox').children.length > 25) $('logBox').lastChild.remove();
     }
 
+    let audioWatchdog = null;
+    function terminarAudio() {
+      clearTimeout(audioWatchdog);
+      reproduciendo = false;
+      siguienteAudio();
+    }
     function siguienteAudio() {
       if (reproduciendo || !colaAudio.length) return;
       reproduciendo = true;
+      clearTimeout(audioWatchdog);
+      audioWatchdog = setTimeout(() => {
+        try { player.pause(); } catch (e) {}
+        terminarAudio();
+      }, 20000);
       const url = colaAudio.shift();
       player.src = url;
-      player.play().catch(() => {
-        reproduciendo = false;
-        siguienteAudio();
-      });
+      player.play().catch(terminarAudio);
     }
-    player.onended = () => { reproduciendo = false; siguienteAudio(); };
-    player.onerror = () => { reproduciendo = false; siguienteAudio(); };
+    player.onended = terminarAudio;
+    player.onerror = terminarAudio;
+    player.onabort = terminarAudio;
 
     async function poll() {
       if (!sid) return;
@@ -164,6 +173,7 @@
         }
         (d.events || []).forEach(ev => {
           if (ev.type === 'audio') {
+            if (colaAudio.length >= 15) colaAudio.shift();
             colaAudio.push(ev.url);
             siguienteAudio();
             addLog(ev.text);

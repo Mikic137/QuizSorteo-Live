@@ -98,10 +98,10 @@ def guardar_audio(mp3_bytes):
     ahora = time.time()
     with _audio_lock:
         _audios[aid] = (mp3_bytes, ahora)
-        viejos = [k for k, (_, ts) in _audios.items() if ahora - ts > 90]
+        viejos = [k for k, (_, ts) in _audios.items() if ahora - ts > 180]
         for k in viejos:
             _audios.pop(k, None)
-        while len(_audios) > 45:
+        while len(_audios) > 120:
             oldest = min(_audios.items(), key=lambda x: x[1][1])[0]
             _audios.pop(oldest, None)
     return aid
@@ -233,9 +233,9 @@ class StreamSession:
                         self._warned_no_fish_key = True
                         self.push_event({"type": "log", "msg": "⚠️ Falta FISH_AUDIO_API_KEY en el servidor; usando voz de respaldo."})
                     if not mp3:
-                        mp3 = loop.run_until_complete(_tts_bytes(texto_hablar, fcfg["fallback"], fcfg["pitch"], fcfg["rate"]))
+                        mp3 = loop.run_until_complete(asyncio.wait_for(_tts_bytes(texto_hablar, fcfg["fallback"], fcfg["pitch"], fcfg["rate"]), timeout=15))
                 else:
-                    mp3 = loop.run_until_complete(_tts_bytes(texto_hablar, voz))
+                    mp3 = loop.run_until_complete(asyncio.wait_for(_tts_bytes(texto_hablar, voz), timeout=15))
                 if mp3:
                     aid = guardar_audio(mp3)
                     self.push_event({
@@ -258,42 +258,49 @@ class StreamSession:
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
         try:
-            client = TikTokLiveClient(unique_id=f"@{user}")
+            while self.running:
+                try:
+                    client = TikTokLiveClient(unique_id=f"@{user}")
 
-            @client.on(CommentEvent)
-            async def _on_c(ev):
-                if not self.running or not self.cfg.get("leer_comentarios", True):
-                    return
-                u = getattr(ev.user, "nickname", None) or getattr(ev.user, "unique_id", "Alguien")
-                txt = limpiar_texto(getattr(ev, "comment", ""))[:120]
-                if txt:
-                    self.encolar_tts("comentario", u, f"{u} dice: {txt}", f"🎵 {u}: {txt}")
+                    @client.on(CommentEvent)
+                    async def _on_c(ev):
+                        if not self.running or not self.cfg.get("leer_comentarios", True):
+                            return
+                        u = getattr(ev.user, "nickname", None) or getattr(ev.user, "unique_id", "Alguien")
+                        txt = limpiar_texto(getattr(ev, "comment", ""))[:120]
+                        if txt:
+                            self.encolar_tts("comentario", u, f"{u} dice: {txt}", f"🎵 {u}: {txt}")
 
-            @client.on(GiftEvent)
-            async def _on_g(ev):
-                if not self.running or not self.cfg.get("leer_regalos", True):
-                    return
-                g = getattr(ev, "gift", None)
-                streakable = bool(getattr(g, "streakable", False))
-                repeat_end = bool(getattr(ev, "repeat_end", True))
-                if streakable and not repeat_end:
-                    return
-                u = getattr(ev.user, "nickname", None) or getattr(ev.user, "unique_id", "Alguien")
-                u_clean = limpiar_texto(u)[:30]
-                nom_g = limpiar_texto(getattr(g, "name", "regalo"))
-                if u_clean:
-                    self.encolar_tts("regalo", u_clean, f"Gracias por ese regalo, {u_clean}!", f"🎁 {u_clean} envió {nom_g}")
+                    @client.on(GiftEvent)
+                    async def _on_g(ev):
+                        if not self.running or not self.cfg.get("leer_regalos", True):
+                            return
+                        g = getattr(ev, "gift", None)
+                        streakable = bool(getattr(g, "streakable", False))
+                        repeat_end = bool(getattr(ev, "repeat_end", True))
+                        if streakable and not repeat_end:
+                            return
+                        u = getattr(ev.user, "nickname", None) or getattr(ev.user, "unique_id", "Alguien")
+                        u_clean = limpiar_texto(u)[:30]
+                        nom_g = limpiar_texto(getattr(g, "name", "regalo"))
+                        if u_clean:
+                            self.encolar_tts("regalo", u_clean, f"Gracias por ese regalo, {u_clean}!", f"🎁 {u_clean} envió {nom_g}")
 
-            async def _watch():
-                task = asyncio.create_task(client.connect())
-                while self.running and not task.done():
-                    await asyncio.sleep(1)
-                if not task.done():
-                    task.cancel()
+                    async def _watch():
+                        task = asyncio.create_task(client.connect())
+                        while self.running and not task.done():
+                            await asyncio.sleep(1)
+                        if not task.done():
+                            task.cancel()
+                        elif task.exception():
+                            raise task.exception()
 
-            loop.run_until_complete(_watch())
-        except Exception as e:
-            self.push_event({"type": "log", "msg": f"🎵 TikTok desconectado: {e}"})
+                    loop.run_until_complete(_watch())
+                except Exception as e:
+                    if self.running:
+                        self.push_event({"type": "log", "msg": f"🔄 TikTok reconectando ({type(e).__name__})..."})
+                if self.running:
+                    time.sleep(4)
         finally:
             try:
                 loop.close()
