@@ -419,7 +419,7 @@ def api_voz_start():
         "kick": kk,
         "twitch": tw,
         "voz": str(d.get("voz") or "fish:goku"),
-        "leer_comentarios": bool(d.get("leer_comentarios", True)),
+        "leer_comentarios": bool(d.get("leer_comentarios", False)),
         "leer_regalos": bool(d.get("leer_regalos", True)),
         "cooldown": max(0, min(60, int(d.get("cooldown", 5)))),
     }
