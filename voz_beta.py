@@ -56,7 +56,6 @@ FISH_VOICES = {
 }
 
 VOCES = {
-    "fish:goku": "🥋 Goku (Voz IA - Fish Audio)",
     "es-MX-JorgeNeural": "Jorge (México - Masculina)",
     "es-MX-DaliaNeural": "Dalia (México - Femenina)",
     "es-ES-AlvaroNeural": "Álvaro (España - Masculina)",
@@ -213,9 +212,12 @@ class StreamSession:
             except queue.Empty:
                 continue
             try:
-                voz = "fish:goku" if tipo == "regalo" else self.cfg.get("voz", "fish:goku")
-                if voz not in VOCES:
+                if tipo == "regalo":
                     voz = "fish:goku"
+                else:
+                    voz = self.cfg.get("voz", "es-MX-JorgeNeural")
+                    if voz not in VOCES:
+                        voz = "es-MX-JorgeNeural"
                 mp3 = None
                 if voz in FISH_VOICES:
                     fcfg = FISH_VOICES[voz]
@@ -418,8 +420,8 @@ def api_voz_start():
         "tiktok": tt,
         "kick": kk,
         "twitch": tw,
-        "voz": str(d.get("voz") or "fish:goku"),
-        "leer_comentarios": bool(d.get("leer_comentarios", False)),
+        "voz": str(d.get("voz") or "es-MX-JorgeNeural"),
+        "leer_comentarios": bool(d.get("leer_comentarios", True)),
         "leer_regalos": bool(d.get("leer_regalos", True)),
         "cooldown": max(0, min(60, int(d.get("cooldown", 5)))),
     }

@@ -338,7 +338,7 @@
             <label for="inTwitch">Twitch (canal)</label>
             <input type="text" id="inTwitch" placeholder="Ej: dygetto">
 
-            <label for="inVoz">Voz del Bot</label>
+            <label for="inVoz">Voz para comentarios</label>
             <select id="inVoz">
               {% for vid, vname in voces.items() %}
               <option value="{{ vid }}">{{ vname }}</option>
@@ -346,8 +346,8 @@
             </select>
 
             <div class="toggles">
-              <label><input type="checkbox" id="chkCom"> Leer comentarios</label>
-              <label><input type="checkbox" id="chkReg" checked> Leer regalos</label>
+              <label><input type="checkbox" id="chkCom" checked> Leer comentarios</label>
+              <label><input type="checkbox" id="chkReg" checked> Leer regalos (Goku IA 🥋)</label>
             </div>
 
             <button type="button" class="btn btn-green" id="btnStartVoz" style="width:100%;padding:12px;">▶ Iniciar Bot de Voz</button>
@@ -525,7 +525,7 @@
       const saved = localStorage.getItem('sv_' + k);
       if (saved && $(k)) $(k).value = saved;
     });
-    const savedVoz = localStorage.getItem('sv_inVoz_goku');
+    const savedVoz = localStorage.getItem('sv_inVoz_com');
     if (savedVoz && $('inVoz')) $('inVoz').value = savedVoz;
 
     function setEstadoVoz(texto, live) {
@@ -591,7 +591,7 @@
       ['inTiktok', 'inKick', 'inTwitch'].forEach(k => {
         localStorage.setItem('sv_' + k, $(k).value.trim());
       });
-      localStorage.setItem('sv_inVoz_goku', $('inVoz').value.trim());
+      localStorage.setItem('sv_inVoz_com', $('inVoz').value.trim());
       $('logBoxVoz').innerHTML = '';
       setEstadoVoz('Conectando...', false);
       const r = await fetch('/api/voz/session/start', {
