@@ -28,6 +28,9 @@ app.secret_key = os.environ.get("SECRET_KEY", "dbl-quiz-sorteo-secret-2026")
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
+import voz_beta
+app.register_blueprint(voz_beta.bp)
+
 _lock = threading.Lock()
 _intentos_login = {}  # ip -> {"fails": int, "until": float}
 MAX_INTENTOS_LOGIN = 5

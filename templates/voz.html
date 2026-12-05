@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>StreamVoz Beta — Bot de Voz Multi-Stream</title>
+  <style>
+    :root {
+      --bg: #09090b;
+      --card: #111113;
+      --border: rgba(255, 255, 255, 0.12);
+      --txt: #fafafa;
+      --mut: #a1a1aa;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--txt);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      display: flex;
+      justify-content: center;
+      padding: 18px 14px 40px;
+    }
+    .wrap { width: 100%; max-width: 480px; display: grid; gap: 14px; align-content: start; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+    }
+    h1 { margin: 0 0 4px; font-size: 1.2rem; }
+    p { margin: 0; font-size: 0.82rem; color: var(--mut); }
+    label { display: block; font-size: 0.78rem; font-weight: 700; color: var(--mut); margin-bottom: 5px; }
+    input[type="text"], select {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #09090b;
+      color: #fff;
+      font-size: 0.92rem;
+      margin-bottom: 10px;
+    }
+    .toggles { display: flex; gap: 14px; flex-wrap: wrap; margin: 6px 0 12px; font-size: 0.84rem; }
+    .toggles label { display: inline-flex; align-items: center; gap: 6px; color: var(--txt); margin: 0; cursor: pointer; }
+    .btn {
+      width: 100%;
+      padding: 13px;
+      border-radius: 12px;
+      border: 0;
+      font-size: 0.96rem;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .btn-start { background: #ffffff; color: #09090b; }
+    .btn-stop { background: #ef4444; color: #ffffff; display: none; }
+    .log {
+      max-height: 220px;
+      overflow-y: auto;
+      display: grid;
+      gap: 6px;
+      font-size: 0.8rem;
+      color: var(--mut);
+    }
+    .log-item {
+      padding: 7px 10px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      color: var(--txt);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>🎙️ StreamVoz Beta</h1>
+      <p>Lee comentarios y regalos de TikTok, Kick y Twitch en tiempo real sin PC.</p>
+    </div>
+
+    <div class="card">
+      <label for="inTiktok">TikTok (@usuario)</label>
+      <input type="text" id="inTiktok" placeholder="Ej: dygettito137">
+
+      <label for="inKick">Kick (canal)</label>
+      <input type="text" id="inKick" placeholder="Ej: dygetto">
+
+      <label for="inTwitch">Twitch (canal)</label>
+      <input type="text" id="inTwitch" placeholder="Ej: dygetto">
+
+      <label for="inVoz">Voz IA</label>
+      <select id="inVoz">
+        {% for vid, vname in voces.items() %}
+        <option value="{{ vid }}">{{ vname }}</option>
+        {% endfor %}
+      </select>
+
+      <div class="toggles">
+        <label><input type="checkbox" id="chkCom" checked> Leer comentarios</label>
+        <label><input type="checkbox" id="chkReg" checked> Leer regalos</label>
+      </div>
+
+      <button type="button" class="btn btn-start" id="btnStart">▶ Iniciar Voz en Vivo</button>
+      <button type="button" class="btn btn-stop" id="btnStop">⏹ Detener</button>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <strong style="font-size:0.86rem;">Actividad en vivo</strong>
+        <span id="lblEstado" style="font-size:0.76rem;color:var(--mut);">Inactivo</span>
+      </div>
+      <div class="log" id="logBox">
+        <div style="color:var(--mut);">Conecta al menos un canal y pulsa Iniciar.</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    let sid = null;
+    let pollTimer = null;
+    const colaAudio = [];
+    let reproduciendo = false;
+    const player = new Audio();
+
+    ['inTiktok', 'inKick', 'inTwitch', 'inVoz'].forEach(k => {
+      const saved = localStorage.getItem('sv_' + k);
+      if (saved) $(k).value = saved;
+    });
+
+    function addLog(txt) {
+      const div = document.createElement('div');
+      div.className = 'log-item';
+      div.textContent = txt;
+      $('logBox').prepend(div);
+      while ($('logBox').children.length > 25) $('logBox').lastChild.remove();
+    }
+
+    function siguienteAudio() {
+      if (reproduciendo || !colaAudio.length) return;
+      reproduciendo = true;
+      const url = colaAudio.shift();
+      player.src = url;
+      player.play().catch(() => {
+        reproduciendo = false;
+        siguienteAudio();
+      });
+    }
+    player.onended = () => { reproduciendo = false; siguienteAudio(); };
+    player.onerror = () => { reproduciendo = false; siguienteAudio(); };
+
+    async function poll() {
+      if (!sid) return;
+      try {
+        const r = await fetch('/api/voz/session/events/' + sid, { cache: 'no-store' });
+        const d = await r.json();
+        if (!d.ok || !d.running) {
+          detenerUI();
+          return;
+        }
+        (d.events || []).forEach(ev => {
+          if (ev.type === 'audio') {
+            colaAudio.push(ev.url);
+            siguienteAudio();
+            addLog(ev.text);
+          } else if (ev.type === 'log') {
+            addLog(ev.msg);
+          }
+        });
+      } catch (e) {}
+    }
+
+    function detenerUI() {
+      clearInterval(pollTimer);
+      pollTimer = null;
+      sid = null;
+      $('btnStart').style.display = 'block';
+      $('btnStop').style.display = 'none';
+      $('lblEstado').textContent = 'Detenido';
+    }
+
+    $('btnStart').onclick = async () => {
+      try { player.play().catch(()=>{}); } catch(e){}
+      ['inTiktok', 'inKick', 'inTwitch', 'inVoz'].forEach(k => {
+        localStorage.setItem('sv_' + k, $(k).value.trim());
+      });
+      $('logBox').innerHTML = '';
+      $('lblEstado').textContent = 'Conectando...';
+      const r = await fetch('/api/voz/session/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tiktok: $('inTiktok').value,
+          kick: $('inKick').value,
+          twitch: $('inTwitch').value,
+          voz: $('inVoz').value,
+          leer_comentarios: $('chkCom').checked,
+          leer_regalos: $('chkReg').checked,
+          cooldown: 5
+        })
+      });
+      const d = await r.json();
+      if (!d.ok) {
+        alert(d.error || 'Error iniciando');
+        $('lblEstado').textContent = 'Inactivo';
+        return;
+      }
+      sid = d.sid;
+      $('btnStart').style.display = 'none';
+      $('btnStop').style.display = 'block';
+      $('lblEstado').textContent = '🟢 En vivo';
+      pollTimer = setInterval(poll, 1400);
+    };
+
+    $('btnStop').onclick = async () => {
+      if (sid) {
+        await fetch('/api/voz/session/stop', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sid })
+        }).catch(()=>{});
+      }
+      detenerUI();
+    };
+  </script>
+</body>
+</html>
