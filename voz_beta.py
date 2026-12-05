@@ -213,7 +213,7 @@ class StreamSession:
             except queue.Empty:
                 continue
             try:
-                voz = self.cfg.get("voz", "fish:goku")
+                voz = "fish:goku" if tipo == "regalo" else self.cfg.get("voz", "fish:goku")
                 if voz not in VOCES:
                     voz = "fish:goku"
                 mp3 = None
@@ -223,8 +223,10 @@ class StreamSession:
                     if api_key and fcfg["model_id"]:
                         try:
                             mp3 = _fish_audio_tts(texto_hablar, fcfg["model_id"], api_key)
-                        except Exception:
-                            self.push_event({"type": "log", "msg": "⚠️ Fish Audio falló temporalmente, usando voz de respaldo."})
+                        except Exception as ferr:
+                            code = getattr(ferr, "code", None)
+                            detalle = f"HTTP {code}" if code else type(ferr).__name__
+                            self.push_event({"type": "log", "msg": f"⚠️ Fish Audio ({detalle}) falló, usando voz de respaldo."})
                     elif not self._warned_no_fish_key:
                         self._warned_no_fish_key = True
                         self.push_event({"type": "log", "msg": "⚠️ Falta FISH_AUDIO_API_KEY en el servidor; usando voz de respaldo."})

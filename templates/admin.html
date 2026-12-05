@@ -521,10 +521,12 @@
     let reproduciendo = false;
     const vozPlayer = new Audio();
 
-    ['inTiktok', 'inKick', 'inTwitch', 'inVoz'].forEach(k => {
+    ['inTiktok', 'inKick', 'inTwitch'].forEach(k => {
       const saved = localStorage.getItem('sv_' + k);
       if (saved && $(k)) $(k).value = saved;
     });
+    const savedVoz = localStorage.getItem('sv_inVoz_goku');
+    if (savedVoz && $('inVoz')) $('inVoz').value = savedVoz;
 
     function setEstadoVoz(texto, live) {
       $('lblEstadoVoz').textContent = texto;
@@ -586,9 +588,10 @@
 
     $('btnStartVoz').onclick = async () => {
       try { vozPlayer.play().catch(()=>{}); } catch(e){}
-      ['inTiktok', 'inKick', 'inTwitch', 'inVoz'].forEach(k => {
+      ['inTiktok', 'inKick', 'inTwitch'].forEach(k => {
         localStorage.setItem('sv_' + k, $(k).value.trim());
       });
+      localStorage.setItem('sv_inVoz_goku', $('inVoz').value.trim());
       $('logBoxVoz').innerHTML = '';
       setEstadoVoz('Conectando...', false);
       const r = await fetch('/api/voz/session/start', {
