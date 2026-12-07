@@ -193,8 +193,8 @@ def _fish_audio_tts(texto, model_id, api_key):
     raise RuntimeError("Respuesta vacía de Fish Audio")
 
 
-async def _tts_bytes(texto, voz, pitch="+0Hz", rate="+0%"):
-    comm = edge_tts.Communicate(texto, voz, pitch=pitch, rate=rate)
+async def _tts_bytes(texto, voz, pitch="+0Hz", rate="+0%", volume="+40%"):
+    comm = edge_tts.Communicate(texto, voz, pitch=pitch, rate=rate, volume=volume)
     chunks = []
     async for chunk in comm.stream():
         if chunk["type"] == "audio":
@@ -766,11 +766,11 @@ def api_voz_audio(aid):
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "2")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "1.2"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "3")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "1.3"),
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "Bolita transparente, voz estable en segundo plano, botones VIP 1-clic y entonación IA.",
+            "Más volumen (+12 dB), audio continuo sin cortes y corrección al hablar en vivo.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
