@@ -352,6 +352,12 @@
               <label><input type="checkbox" id="chkFans"> Solo Club de Fans / Subs</label>
             </div>
 
+            <label for="inPalabras">Filtro de palabras (separadas por coma)</label>
+            <input type="text" id="inPalabras" placeholder="Ej: spam, link, palabra1">
+
+            <label for="inSilenciados">Usuarios silenciados (separados por coma)</label>
+            <input type="text" id="inSilenciados" placeholder="Ej: usuario1, usuario2">
+
             <button type="button" class="btn btn-green" id="btnStartVoz" style="width:100%;padding:12px;">▶ Iniciar Bot de Voz</button>
             <button type="button" class="btn btn-red" id="btnStopVoz" style="width:100%;padding:12px;display:none;">⏹ Detener Bot de Voz</button>
           </div>
@@ -523,7 +529,7 @@
     let reproduciendo = false;
     const vozPlayer = new Audio();
 
-    ['inTiktok', 'inKick', 'inTwitch'].forEach(k => {
+    ['inTiktok', 'inKick', 'inTwitch', 'inPalabras', 'inSilenciados'].forEach(k => {
       const saved = localStorage.getItem('sv_' + k);
       if (saved && $(k)) $(k).value = saved;
     });
@@ -537,10 +543,29 @@
       $('sideVozBadge').classList.toggle('live', !!live);
     }
 
-    function addVozLog(txt) {
+    function addVozLog(txt, uidTok) {
       const div = document.createElement('div');
       div.className = 'log-item';
-      div.textContent = txt;
+      div.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px;';
+      const span = document.createElement('span');
+      span.textContent = txt;
+      div.appendChild(span);
+      if (uidTok && vozSid) {
+        const mb = document.createElement('button');
+        mb.type = 'button';
+        mb.textContent = '🔇';
+        mb.title = 'Silenciar usuario';
+        mb.style.cssText = 'background:#1e293b;color:#fff;border:1px solid rgba(255,255,255,0.16);border-radius:6px;padding:2px 7px;cursor:pointer;font-size:0.76rem;flex-shrink:0;';
+        mb.onclick = async () => {
+          mb.disabled = true;
+          await fetch('/api/voz/session/mute', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sid: vozSid, token: uidTok })
+          }).catch(() => {});
+        };
+        div.appendChild(mb);
+      }
       $('logBoxVoz').prepend(div);
       while ($('logBoxVoz').children.length > 30) $('logBoxVoz').lastChild.remove();
     }
@@ -581,7 +606,7 @@
             if (colaAudio.length >= 15) colaAudio.shift();
             colaAudio.push(ev.url);
             siguienteAudio();
-            addVozLog(ev.text);
+            addVozLog(ev.text, ev.uid_tok);
           } else if (ev.type === 'log') {
             addVozLog(ev.msg);
           }
@@ -600,7 +625,7 @@
 
     $('btnStartVoz').onclick = async () => {
       try { vozPlayer.play().catch(()=>{}); } catch(e){}
-      ['inTiktok', 'inKick', 'inTwitch'].forEach(k => {
+      ['inTiktok', 'inKick', 'inTwitch', 'inPalabras', 'inSilenciados'].forEach(k => {
         localStorage.setItem('sv_' + k, $(k).value.trim());
       });
       localStorage.setItem('sv_inVoz_com', $('inVoz').value.trim());
@@ -618,6 +643,8 @@
           leer_regalos: $('chkReg').checked,
           leer_nombre: $('chkNom').checked,
           solo_fans: $('chkFans').checked,
+          palabras_bloqueadas: $('inPalabras').value,
+          usuarios_silenciados: $('inSilenciados').value,
           cooldown: 5
         })
       });
@@ -633,6 +660,23 @@
       setEstadoVoz('En vivo', true);
       vozPollTimer = setInterval(pollVoz, 1400);
     };
+
+    ['inPalabras', 'inSilenciados'].forEach(k => {
+      if ($(k)) $(k).addEventListener('change', () => {
+        localStorage.setItem('sv_' + k, $(k).value.trim());
+        if (vozSid) {
+          fetch('/api/voz/session/filter', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              sid: vozSid,
+              palabras_bloqueadas: $('inPalabras').value,
+              usuarios_silenciados: $('inSilenciados').value
+            })
+          }).catch(() => {});
+        }
+      });
+    });
 
     $('btnStopVoz').onclick = async () => {
       if (vozSid) {

@@ -1,5 +1,6 @@
 """StreamVoz Beta — Blueprint ligero Multi-Stream TTS en la nube (1 sola página /voz)."""
 import asyncio
+import hashlib
 import json
 import os
 import queue
@@ -150,6 +151,39 @@ _sesiones = {}
 IDLE_TIMEOUT_SEC = 180
 
 
+def _norm_txt(texto):
+    norm = unicodedata.normalize("NFKD", str(texto or "").lower())
+    return "".join(c for c in norm if not unicodedata.combining(c)).translate(_LEET)
+
+
+def contiene_palabra_bloqueada(texto, lista_palabras):
+    if not texto or not lista_palabras:
+        return False
+    norm = _norm_txt(texto)
+    tokens = re.findall(r"[a-z0-9]+", norm)
+    compacto = "".join(tokens)
+    for raw in lista_palabras:
+        p = _norm_txt(raw).strip()
+        if not p:
+            continue
+        p_comp = "".join(re.findall(r"[a-z0-9]+", p))
+        if p in norm or (p_comp and (p_comp in tokens or (len(p_comp) >= 3 and p_comp in compacto))):
+            return True
+    return False
+
+
+def enmascarar_usuario(sid, usuario):
+    u = str(usuario or "").strip()
+    if not u:
+        return "***", ""
+    h = hashlib.sha256(f"{sid}:{u.lower()}".encode("utf-8")).hexdigest()
+    if len(u) <= 2:
+        vis = "***"
+    else:
+        vis = f"{u[0]}{'*' * min(5, len(u) - 2)}{u[-1]}"
+    return f"{vis} #{h[:4]}", h[:12]
+
+
 class StreamSession:
     def __init__(self, sid, cfg):
         self.sid = sid
@@ -159,7 +193,27 @@ class StreamSession:
         self.events = queue.Queue(maxsize=40)
         self.tts_q = queue.Queue(maxsize=25)
         self.user_cd = {}
+        self.token_to_user = {}
+        self.muted_users = set()
+        self.blocked_words = []
         self._warned_no_fish_key = False
+        self.actualizar_filtros(cfg.get("palabras_bloqueadas", ""), cfg.get("usuarios_silenciados", ""))
+
+    def actualizar_filtros(self, palabras_str=None, silenciados_str=None):
+        if palabras_str is not None:
+            self.blocked_words = [w.strip() for w in str(palabras_str).split(",") if w.strip()]
+        if silenciados_str is not None:
+            self.muted_users = {u.strip().lstrip("@").lower() for u in str(silenciados_str).split(",") if u.strip()}
+
+    def silenciar(self, usuario_o_token):
+        key = str(usuario_o_token or "").strip().lstrip("@")
+        real = self.token_to_user.get(key, key.lower())
+        if real:
+            self.muted_users.add(real)
+            vis, _ = enmascarar_usuario(self.sid, real)
+            self.push_event({"type": "log", "msg": f"🔇 Usuario silenciado: {vis}"})
+            return True
+        return False
 
     def push_event(self, ev):
         try:
@@ -172,18 +226,31 @@ class StreamSession:
     def encolar_tts(self, tipo, usuario, texto_hablar, texto_log):
         if not self.running:
             return
-        if es_groseria(usuario) or es_groseria(texto_hablar):
-            self.push_event({"type": "log", "msg": f"🛡️ Omitido por filtro: {usuario}"})
+        u_clean = str(usuario or "").strip()
+        u_key = u_clean.lstrip("@").lower()
+        if u_key in self.muted_users:
             return
+        masked, tok = enmascarar_usuario(self.sid, u_clean)
+        if tok:
+            self.token_to_user[tok] = u_key
+        if (
+            es_groseria(u_clean)
+            or es_groseria(texto_hablar)
+            or contiene_palabra_bloqueada(texto_hablar, self.blocked_words)
+            or contiene_palabra_bloqueada(u_clean, self.blocked_words)
+        ):
+            self.push_event({"type": "log", "msg": f"🛡️ Omitido por filtro: {masked}"})
+            return
+        texto_log_oculto = str(texto_log).replace(u_clean, masked, 1) if u_clean else str(texto_log)
         ahora = time.time()
         cd = int(self.cfg.get("cooldown", 5))
         if tipo == "comentario" and cd > 0:
-            if ahora - self.user_cd.get(usuario.lower(), 0) < cd:
+            if ahora - self.user_cd.get(u_key, 0) < cd:
                 return
-            self.user_cd[usuario.lower()] = ahora
+            self.user_cd[u_key] = ahora
         try:
             if not self.tts_q.full():
-                self.tts_q.put_nowait((tipo, usuario, texto_hablar, texto_log))
+                self.tts_q.put_nowait((tipo, masked, tok, texto_hablar, texto_log_oculto))
         except Exception:
             pass
 
@@ -208,7 +275,7 @@ class StreamSession:
                 self.stop()
                 break
             try:
-                tipo, usuario, texto_hablar, texto_log = self.tts_q.get(timeout=1.5)
+                tipo, masked_u, uid_tok, texto_hablar, texto_log = self.tts_q.get(timeout=1.5)
             except queue.Empty:
                 continue
             try:
@@ -242,7 +309,8 @@ class StreamSession:
                         "type": "audio",
                         "url": f"/api/voz/audio/{aid}.mp3",
                         "kind": tipo,
-                        "user": usuario,
+                        "user": masked_u,
+                        "uid_tok": uid_tok,
                         "text": texto_log,
                     })
             except Exception as e:
@@ -468,6 +536,8 @@ def api_voz_start():
         "leer_regalos": bool(d.get("leer_regalos", True)),
         "leer_nombre": bool(d.get("leer_nombre", True)),
         "solo_fans": bool(d.get("solo_fans", False)),
+        "palabras_bloqueadas": str(d.get("palabras_bloqueadas") or ""),
+        "usuarios_silenciados": str(d.get("usuarios_silenciados") or ""),
         "cooldown": max(0, min(60, int(d.get("cooldown", 5)))),
     }
     sess = StreamSession(sid, cfg)
@@ -485,6 +555,32 @@ def api_voz_stop():
         sess = _sesiones.pop(sid, None)
     if sess:
         sess.stop()
+    return jsonify({"ok": True})
+
+
+@bp.route("/api/voz/session/mute", methods=["POST"])
+def api_voz_mute():
+    d = request.get_json(silent=True) or {}
+    sid = str(d.get("sid") or "")
+    tok = str(d.get("token") or d.get("usuario") or "").strip()
+    with _sess_lock:
+        sess = _sesiones.get(sid)
+    if not sess:
+        return jsonify({"ok": False, "error": "Sesión no activa"}), 404
+    ok = sess.silenciar(tok)
+    return jsonify({"ok": ok})
+
+
+@bp.route("/api/voz/session/filter", methods=["POST"])
+def api_voz_filter():
+    d = request.get_json(silent=True) or {}
+    sid = str(d.get("sid") or "")
+    with _sess_lock:
+        sess = _sesiones.get(sid)
+    if not sess:
+        return jsonify({"ok": False, "error": "Sesión no activa"}), 404
+    sess.actualizar_filtros(d.get("palabras_bloqueadas"), d.get("usuarios_silenciados"))
+    sess.push_event({"type": "log", "msg": "🛡️ Filtros de palabras y silenciados actualizados"})
     return jsonify({"ok": True})
 
 

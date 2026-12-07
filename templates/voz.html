@@ -104,6 +104,12 @@
         <label><input type="checkbox" id="chkFans"> Solo Club de Fans / Subs</label>
       </div>
 
+      <label for="inPalabras">Filtro de palabras (separadas por coma)</label>
+      <input type="text" id="inPalabras" placeholder="Ej: spam, link, palabra1">
+
+      <label for="inSilenciados">Usuarios silenciados (separados por coma)</label>
+      <input type="text" id="inSilenciados" placeholder="Ej: usuario1, usuario2">
+
       <button type="button" class="btn btn-start" id="btnStart">▶ Iniciar Voz en Vivo</button>
       <button type="button" class="btn btn-stop" id="btnStop">⏹ Detener</button>
       <button type="button" class="btn" id="btnPopout" style="margin-top:8px;background:#1f2937;color:#e5e7eb;font-size:0.84rem;padding:9px;">🪟 Abrir en Mini-Ventana (para dejar en segundo plano)</button>
@@ -134,14 +140,14 @@
     let reproduciendo = false;
     const player = new Audio();
 
-    ['inTiktok', 'inKick', 'inTwitch'].forEach(k => {
+    ['inTiktok', 'inKick', 'inTwitch', 'inPalabras', 'inSilenciados'].forEach(k => {
       const qName = k.replace('in', '').toLowerCase();
       const qVal = qp.get(qName);
       if (qVal) {
         $(k).value = qVal.trim();
       } else {
         const saved = localStorage.getItem('sv_' + TESTER_KEY + '_' + k) || localStorage.getItem('sv_' + k);
-        if (saved) $(k).value = saved;
+        if (saved && $(k)) $(k).value = saved;
       }
     });
     const savedVoz = localStorage.getItem('sv_' + TESTER_KEY + '_inVoz_com') || localStorage.getItem('sv_inVoz_com');
@@ -223,10 +229,29 @@
       };
     }
 
-    function addLog(txt) {
+    function addLog(txt, uidTok) {
       const div = document.createElement('div');
       div.className = 'log-item';
-      div.textContent = txt;
+      div.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px;';
+      const span = document.createElement('span');
+      span.textContent = txt;
+      div.appendChild(span);
+      if (uidTok && sid) {
+        const mb = document.createElement('button');
+        mb.type = 'button';
+        mb.textContent = '🔇';
+        mb.title = 'Silenciar usuario';
+        mb.style.cssText = 'background:#27272a;color:#fff;border:1px solid rgba(255,255,255,0.16);border-radius:6px;padding:2px 7px;cursor:pointer;font-size:0.76rem;flex-shrink:0;';
+        mb.onclick = async () => {
+          mb.disabled = true;
+          await fetch('/api/voz/session/mute', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sid, token: uidTok })
+          }).catch(() => {});
+        };
+        div.appendChild(mb);
+      }
       $('logBox').prepend(div);
       while ($('logBox').children.length > 25) $('logBox').lastChild.remove();
     }
@@ -267,7 +292,7 @@
             if (colaAudio.length >= 15) colaAudio.shift();
             colaAudio.push(ev.url);
             siguienteAudio();
-            addLog(ev.text);
+            addLog(ev.text, ev.uid_tok);
           } else if (ev.type === 'log') {
             addLog(ev.msg);
           }
@@ -287,7 +312,7 @@
     $('btnStart').onclick = async () => {
       try { player.play().catch(()=>{}); } catch(e){}
       startKeepAlive();
-      ['inTiktok', 'inKick', 'inTwitch'].forEach(k => {
+      ['inTiktok', 'inKick', 'inTwitch', 'inPalabras', 'inSilenciados'].forEach(k => {
         localStorage.setItem('sv_' + TESTER_KEY + '_' + k, $(k).value.trim());
       });
       localStorage.setItem('sv_' + TESTER_KEY + '_inVoz_com', $('inVoz').value.trim());
@@ -305,6 +330,8 @@
           leer_regalos: $('chkReg').checked,
           leer_nombre: $('chkNom').checked,
           solo_fans: $('chkFans').checked,
+          palabras_bloqueadas: $('inPalabras').value,
+          usuarios_silenciados: $('inSilenciados').value,
           cooldown: 5
         })
       });
@@ -321,6 +348,23 @@
       $('lblEstado').textContent = '🟢 En vivo';
       startBgPolling();
     };
+
+    ['inPalabras', 'inSilenciados'].forEach(k => {
+      $(k).addEventListener('change', () => {
+        localStorage.setItem('sv_' + TESTER_KEY + '_' + k, $(k).value.trim());
+        if (sid) {
+          fetch('/api/voz/session/filter', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              sid,
+              palabras_bloqueadas: $('inPalabras').value,
+              usuarios_silenciados: $('inSilenciados').value
+            })
+          }).catch(() => {});
+        }
+      });
+    });
 
     $('btnStop').onclick = async () => {
       if (sid) {
