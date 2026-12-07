@@ -126,6 +126,8 @@
     let pollWorker = null;
     let pollFallback = null;
     let keepAliveCtx = null;
+    let keepAliveAudio = null;
+    const SILENT_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
     const colaAudio = [];
     let reproduciendo = false;
     const player = new Audio();
@@ -145,6 +147,14 @@
 
     function startKeepAlive() {
       try {
+        if (!keepAliveAudio) {
+          keepAliveAudio = new Audio(SILENT_WAV);
+          keepAliveAudio.loop = true;
+          keepAliveAudio.volume = 0.01;
+        }
+        keepAliveAudio.play().catch(() => {});
+      } catch (e) {}
+      try {
         const AC = window.AudioContext || window.webkitAudioContext;
         if (AC && !keepAliveCtx) {
           keepAliveCtx = new AC();
@@ -160,18 +170,29 @@
         }
       } catch (e) {}
       try {
-        if ('mediaSession' in navigator && 'MediaMetadata' in window) {
-          navigator.mediaSession.metadata = new MediaMetadata({
-            title: 'StreamVoz Beta — En vivo',
-            artist: 'Lectura de chat y regalos',
-          });
+        if ('mediaSession' in navigator) {
+          if ('MediaMetadata' in window) {
+            navigator.mediaSession.metadata = new MediaMetadata({
+              title: 'StreamVoz Beta — En vivo',
+              artist: 'Lectura de chat y regalos',
+            });
+          }
+          navigator.mediaSession.playbackState = 'playing';
+          navigator.mediaSession.setActionHandler('play', () => { if (keepAliveAudio) keepAliveAudio.play().catch(()=>{}); });
+          navigator.mediaSession.setActionHandler('pause', () => {});
         }
       } catch (e) {}
     }
 
     function stopKeepAlive() {
       try {
+        if (keepAliveAudio) { keepAliveAudio.pause(); keepAliveAudio.currentTime = 0; }
+      } catch (e) {}
+      try {
         if (keepAliveCtx) { keepAliveCtx.close(); keepAliveCtx = null; }
+      } catch (e) {}
+      try {
+        if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'none';
       } catch (e) {}
     }
 
