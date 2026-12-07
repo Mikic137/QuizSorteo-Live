@@ -252,6 +252,28 @@ class StreamSession:
         except Exception:
             pass
 
+    def _frase_comentario(self, u, txt):
+        return f"{u} dice: {txt}" if self.cfg.get("leer_nombre", True) else txt
+
+    @staticmethod
+    def _es_club_fans_tiktok(ev):
+        if getattr(ev, "user_is_super_fan", False):
+            return True
+        u = getattr(ev, "user", None)
+        if not u:
+            return False
+        fc = getattr(u, "fans_club", None)
+        if fc and getattr(fc, "data", None) and (getattr(fc.data, "level", 0) or 0) > 0:
+            return True
+        for b in (getattr(u, "badge_list", None) or []):
+            txt = str(getattr(b, "text", "") or "").lower()
+            if "fan" in txt or "club" in txt or "equipo" in txt:
+                return True
+        sub = getattr(u, "subscribe_info", None)
+        if sub and getattr(sub, "is_member", False):
+            return True
+        return False
+
     def _run_tiktok(self):
         user = self.cfg["tiktok"].lstrip("@").strip()
         self.push_event({"type": "log", "msg": f"🎵 Conectando a TikTok @{user}..."})
@@ -266,10 +288,12 @@ class StreamSession:
                     async def _on_c(ev):
                         if not self.running or not self.cfg.get("leer_comentarios", True):
                             return
+                        if self.cfg.get("solo_fans", False) and not self._es_club_fans_tiktok(ev):
+                            return
                         u = getattr(ev.user, "nickname", None) or getattr(ev.user, "unique_id", "Alguien")
                         txt = limpiar_texto(getattr(ev, "comment", ""))[:120]
                         if txt:
-                            self.encolar_tts("comentario", u, f"{u} dice: {txt}", f"🎵 {u}: {txt}")
+                            self.encolar_tts("comentario", u, self._frase_comentario(u, txt), f"🎵 {u}: {txt}")
 
                     @client.on(GiftEvent)
                     async def _on_g(ev):
@@ -352,10 +376,16 @@ class StreamSession:
                         ev_name = pub.get("event", "")
                         ev_data = json.loads(pub.get("data")) if isinstance(pub.get("data"), str) else (pub.get("data") or {})
                         if "ChatMessage" in str(ev_name) and self.cfg.get("leer_comentarios", True):
-                            u = ev_data.get("sender", {}).get("username", "Alguien")
+                            sender = ev_data.get("sender", {}) or {}
+                            if self.cfg.get("solo_fans", False):
+                                badges = sender.get("identity", {}).get("badges", []) if isinstance(sender.get("identity"), dict) else []
+                                es_miembro = any(str(b.get("type", "")).lower() in ("subscriber", "founder", "vip", "moderator", "broadcaster") for b in badges if isinstance(b, dict))
+                                if not es_miembro:
+                                    continue
+                            u = sender.get("username", "Alguien")
                             txt = limpiar_texto(ev_data.get("content", ""))[:120]
                             if txt:
-                                self.encolar_tts("comentario", u, f"{u} dice: {txt}", f"🟢 {u}: {txt}")
+                                self.encolar_tts("comentario", u, self._frase_comentario(u, txt), f"🟢 {u}: {txt}")
                     except Exception:
                         pass
 
@@ -391,11 +421,16 @@ class StreamSession:
                         if line.startswith("PING"):
                             await ws.send("PONG :tmi.twitch.tv")
                         elif " PRIVMSG " in line and self.cfg.get("leer_comentarios", True):
+                            if self.cfg.get("solo_fans", False):
+                                mb = re.search(r"badges=([^;]*)", line)
+                                bstr = (mb.group(1) if mb else "").lower()
+                                if not any(k in bstr for k in ("subscriber", "founder", "vip", "moderator", "broadcaster")):
+                                    continue
                             m = re.search(r"display-name=([^;]*)", line)
                             u = (m.group(1) if m and m.group(1) else line.split("!", 1)[0].lstrip(":@"))
                             txt = limpiar_texto(line.split(" PRIVMSG ", 1)[1].split(" :", 1)[-1])[:120]
                             if txt:
-                                self.encolar_tts("comentario", u, f"{u} dice: {txt}", f"🟣 {u}: {txt}")
+                                self.encolar_tts("comentario", u, self._frase_comentario(u, txt), f"🟣 {u}: {txt}")
 
         try:
             loop.run_until_complete(_ws())
@@ -431,6 +466,8 @@ def api_voz_start():
         "voz": str(d.get("voz") or "es-MX-JorgeNeural"),
         "leer_comentarios": bool(d.get("leer_comentarios", True)),
         "leer_regalos": bool(d.get("leer_regalos", True)),
+        "leer_nombre": bool(d.get("leer_nombre", True)),
+        "solo_fans": bool(d.get("solo_fans", False)),
         "cooldown": max(0, min(60, int(d.get("cooldown", 5)))),
     }
     sess = StreamSession(sid, cfg)

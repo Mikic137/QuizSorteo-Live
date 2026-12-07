@@ -100,6 +100,8 @@
       <div class="toggles">
         <label><input type="checkbox" id="chkCom" checked> Leer comentarios</label>
         <label><input type="checkbox" id="chkReg" checked> Leer regalos (Goku IA 🥋)</label>
+        <label><input type="checkbox" id="chkNom" checked> Leer nombre de usuario</label>
+        <label><input type="checkbox" id="chkFans"> Solo Club de Fans / Subs</label>
       </div>
 
       <button type="button" class="btn btn-start" id="btnStart">▶ Iniciar Voz en Vivo</button>
@@ -301,6 +303,8 @@
           voz: $('inVoz').value,
           leer_comentarios: $('chkCom').checked,
           leer_regalos: $('chkReg').checked,
+          leer_nombre: $('chkNom').checked,
+          solo_fans: $('chkFans').checked,
           cooldown: 5
         })
       });
