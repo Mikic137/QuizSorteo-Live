@@ -13,7 +13,7 @@ import urllib.request
 
 import edge_tts
 import websockets
-from flask import Blueprint, Response, jsonify, render_template, request
+from flask import Blueprint, Response, jsonify, redirect, render_template, request, send_file
 
 try:
     from TikTokLive import TikTokLiveClient
@@ -760,3 +760,33 @@ def api_voz_audio(aid):
     if not item:
         return ("", 404)
     return Response(item[0], mimetype="audio/mpeg")
+
+
+@bp.route("/api/voz/app/version")
+def api_voz_app_version():
+    return jsonify({
+        "ok": True,
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "2")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "1.2"),
+        "notes": os.environ.get(
+            "STREAMVOZ_APK_NOTES",
+            "Bolita transparente, voz estable en segundo plano, botones VIP 1-clic y entonación IA.",
+        ),
+        "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
+    })
+
+
+@bp.route("/api/voz/app/download")
+def api_voz_app_download():
+    ext_url = os.environ.get("STREAMVOZ_APK_URL", "").strip()
+    if ext_url.startswith("http"):
+        return redirect(ext_url)
+    apk_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "StreamVoz-Beta.apk")
+    if os.path.isfile(apk_path):
+        return send_file(
+            apk_path,
+            mimetype="application/vnd.android.package-archive",
+            as_attachment=True,
+            download_name="StreamVoz-Beta.apk",
+        )
+    return jsonify({"ok": False, "error": "APK no disponible aún en el servidor."}), 404
