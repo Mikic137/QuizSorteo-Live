@@ -151,6 +151,9 @@
           keepAliveAudio = new Audio(SILENT_WAV);
           keepAliveAudio.loop = true;
           keepAliveAudio.volume = 0.01;
+          keepAliveAudio.onpause = () => {
+            if (sid) setTimeout(() => { if (sid && keepAliveAudio) keepAliveAudio.play().catch(() => {}); }, 800);
+          };
         }
         keepAliveAudio.play().catch(() => {});
       } catch (e) {}
