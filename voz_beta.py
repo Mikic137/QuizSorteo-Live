@@ -79,6 +79,37 @@ def _extraer_comando_ia(texto):
         return "fish:bulma", msg
     return "fish:goku", msg
 
+
+def _expresar_para_ia(texto, voz="fish:goku"):
+    t = " ".join(str(texto or "").split()).strip()
+    if not t:
+        return t
+    # Risas tipo jajaja / hahaha -> pausas graciosas
+    t = re.sub(r"\b(ja){2,}j?\b", "¡Ja, ja, ja!", t, flags=re.IGNORECASE)
+    t = re.sub(r"\b(je){2,}j?\b", "¡Je, je, je!", t, flags=re.IGNORECASE)
+    t = re.sub(r"\b(ha){2,}h?\b", "¡Ha, ha, ha!", t, flags=re.IGNORECASE)
+    # Alargamientos expresivos (HAAAA, NOOOO, SIIII) -> ¡Haaaa...!
+    def _estirar(m):
+        w = m.group(0)
+        base = re.sub(r"([aeiouáéíóúAEIOUÁÉÍÓÚ])\1{2,}", lambda x: x.group(1) * 3, w)
+        return f"¡{base}...!"
+    t = re.sub(r"\b[a-zA-ZáéíóúÁÉÍÓÚñÑ]*([aeiouáéíóúAEIOUÁÉÍÓÚ])\1{2,}[a-zA-ZáéíóúÁÉÍÓÚñÑ]*\b", _estirar, t)
+    # Comas naturales antes de conectores si no hay pausa previa
+    t = re.sub(r"(?<![,;:.!?])\s+\b(pero|porque|aunque|entonces|además|ademas|o sea)\b", r", \1", t, flags=re.IGNORECASE)
+    # Preguntas sin signos
+    if "?" in t and "¿" not in t:
+        t = "¿" + t
+    elif re.match(r"^(qué|que|cómo|como|cuándo|cuando|dónde|donde|por qué|quién|quien)\b", t, re.IGNORECASE) and "?" not in t:
+        t = f"¿{t}?"
+    # Si todo viene en MAYÚSCULAS o es grito corto, darle énfasis
+    letras = [c for c in t if c.isalpha()]
+    es_grito = bool(letras) and sum(1 for c in letras if c.isupper()) >= max(3, int(len(letras) * 0.7))
+    if es_grito and "!" not in t and "?" not in t:
+        t = f"¡{t.capitalize()}...!"
+    elif t[-1] not in ".!?…":
+        t = f"¡{t}!" if len(t) <= 32 else f"{t}..."
+    return t
+
 VOCES = {
     "es-MX-JorgeNeural": "Jorge (México - Masculina)",
     "es-MX-DaliaNeural": "Dalia (México - Femenina)",
@@ -362,10 +393,11 @@ class StreamSession:
                 mp3 = None
                 if voz in FISH_VOICES:
                     fcfg = FISH_VOICES[voz]
+                    texto_ia = _expresar_para_ia(texto_hablar, voz)
                     api_key = _get_fish_api_key()
                     if api_key and fcfg["model_id"]:
                         try:
-                            mp3 = _fish_audio_tts(texto_hablar, fcfg["model_id"], api_key)
+                            mp3 = _fish_audio_tts(texto_ia, fcfg["model_id"], api_key)
                         except Exception as ferr:
                             code = getattr(ferr, "code", None)
                             detalle = f"HTTP {code}" if code else type(ferr).__name__
@@ -374,7 +406,7 @@ class StreamSession:
                         self._warned_no_fish_key = True
                         self.push_event({"type": "log", "msg": "⚠️ Falta FISH_AUDIO_API_KEY en el servidor; usando voz de respaldo."})
                     if not mp3:
-                        mp3 = loop.run_until_complete(asyncio.wait_for(_tts_bytes(texto_hablar, fcfg["fallback"], fcfg["pitch"], fcfg["rate"]), timeout=15))
+                        mp3 = loop.run_until_complete(asyncio.wait_for(_tts_bytes(texto_ia, fcfg["fallback"], fcfg["pitch"], fcfg["rate"]), timeout=15))
                 else:
                     mp3 = loop.run_until_complete(asyncio.wait_for(_tts_bytes(texto_hablar, voz), timeout=15))
                 if mp3:
@@ -438,14 +470,13 @@ class StreamSession:
         txt_raw = str(raw_txt or "").strip()
         u_key = str(u or "").strip().lstrip("@").lower()
         alt_key = str(nick_alt or "").strip().lstrip("@").lower()
-        es_vip = (u_key in self.vip_users) or (alt_key and alt_key in self.vip_users) or bool(es_miembro)
-        if self.cfg.get("solo_fans", False) and not es_miembro:
-            if not (self.cfg.get("solo_vips", False) and es_vip):
-                return
-        elif self.cfg.get("solo_vips", False) and not es_vip:
+        es_vip_lista = (u_key in self.vip_users) or bool(alt_key and alt_key in self.vip_users)
+        if self.cfg.get("solo_fans", False) and not (es_miembro or es_vip_lista):
+            return
+        elif self.cfg.get("solo_vips", False) and not es_vip_lista:
             return
         ia_voz, msg_sin_cmd = _extraer_comando_ia(txt_raw)
-        if ia_voz and not es_vip:
+        if ia_voz and not es_vip_lista:
             ia_voz = None
         txt = limpiar_texto(msg_sin_cmd if ia_voz else txt_raw)[:120]
         if not txt:
