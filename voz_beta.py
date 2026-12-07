@@ -218,6 +218,8 @@ class StreamSession:
         self.events = queue.Queue(maxsize=40)
         self.tts_q = queue.Queue(maxsize=25)
         self.user_cd = {}
+        self.ia_user_cd = {}
+        self.ia_global_cd = 0.0
         self.token_to_user = {}
         self.muted_users = set()
         self.vip_users = set()
@@ -305,6 +307,14 @@ class StreamSession:
             return
         texto_log_oculto = str(texto_log).replace(u_clean, masked, 1) if u_clean else str(texto_log)
         ahora = time.time()
+        if voz_override:
+            ia_cd = max(0, int(self.cfg.get("ia_cooldown", 20)))
+            if ia_cd > 0:
+                global_gap = min(4, ia_cd)
+                if (ahora - self.ia_user_cd.get(u_key, 0) < ia_cd) or (ahora - self.ia_global_cd < global_gap):
+                    return
+                self.ia_user_cd[u_key] = ahora
+                self.ia_global_cd = ahora
         cd = int(self.cfg.get("cooldown", 5))
         if tipo == "comentario" and cd > 0:
             if ahora - self.user_cd.get(u_key, 0) < cd:
@@ -631,6 +641,7 @@ def api_voz_start():
         "usuarios_silenciados": str(d.get("usuarios_silenciados") or ""),
         "usuarios_vip": str(d.get("usuarios_vip") or ""),
         "cooldown": max(0, min(60, int(d.get("cooldown", 5)))),
+        "ia_cooldown": max(0, min(120, int(d.get("ia_cooldown", 20)))),
     }
     sess = StreamSession(sid, cfg)
     with _sess_lock:
