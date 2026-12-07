@@ -26,17 +26,20 @@ bp = Blueprint("voz_beta", __name__)
 
 _EMOJI_RE = re.compile(
     "["
-    "\U0001F300-\U0001F9FF"
-    "\U0001FA00-\U0001FAFF"
-    "\U00002600-\U000027BF"
+    "\U0001F000-\U0010FFFF"
+    "\U00002300-\U000027BF"
+    "\U00002B00-\U00002BFF"
+    "\U0000E000-\U0000F8FF"
     "\U0000FE00-\U0000FE0F"
-    "\U0000200D"
+    "\U0000200B-\U0000200F"
     "]+",
     flags=re.UNICODE,
 )
 _KICK_EMOTE_RE = re.compile(r"\[(?:emote|emoji):[^\]]+\]", re.IGNORECASE)
 _SHORTCODE_RE = re.compile(r":[a-zA-Z0-9_\-]{2,32}:")
 _URL_RE = re.compile(r"https?://\S+|www\.\S+", re.IGNORECASE)
+_MENTION_RE = re.compile(r"@\S+")
+_ALLOWED_TXT_RE = re.compile(r"[^0-9A-Za-zÁÉÍÓÚÜÑáéíóúüñ¿?¡!.,;:'\"()\-+/% ]+")
 
 _GROSERIAS = (
     "kulo", "culo", "cul0", "pito", "pene", "verga", "berg", "puto", "puta",
@@ -70,7 +73,9 @@ def limpiar_texto(texto):
     t = _URL_RE.sub("", str(texto or ""))
     t = _KICK_EMOTE_RE.sub(" ", t)
     t = _SHORTCODE_RE.sub(" ", t)
+    t = _MENTION_RE.sub(" ", t)
     t = _EMOJI_RE.sub(" ", t)
+    t = _ALLOWED_TXT_RE.sub(" ", t)
     return " ".join(t.split()).strip()
 
 
@@ -212,6 +217,16 @@ class StreamSession:
             self.muted_users.add(real)
             vis, _ = enmascarar_usuario(self.sid, real)
             self.push_event({"type": "log", "msg": f"🔇 Usuario silenciado: {vis}"})
+            return True
+        return False
+
+    def desilenciar(self, usuario_o_token):
+        key = str(usuario_o_token or "").strip().lstrip("@")
+        real = self.token_to_user.get(key, key.lower())
+        if real and real in self.muted_users:
+            self.muted_users.discard(real)
+            vis, _ = enmascarar_usuario(self.sid, real)
+            self.push_event({"type": "log", "msg": f"🔊 Usuario desbloqueado: {vis}"})
             return True
         return False
 
@@ -563,11 +578,12 @@ def api_voz_mute():
     d = request.get_json(silent=True) or {}
     sid = str(d.get("sid") or "")
     tok = str(d.get("token") or d.get("usuario") or "").strip()
+    action = str(d.get("action") or "mute").strip().lower()
     with _sess_lock:
         sess = _sesiones.get(sid)
     if not sess:
         return jsonify({"ok": False, "error": "Sesión no activa"}), 404
-    ok = sess.silenciar(tok)
+    ok = sess.desilenciar(tok) if action == "unmute" else sess.silenciar(tok)
     return jsonify({"ok": ok})
 
 

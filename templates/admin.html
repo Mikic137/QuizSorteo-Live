@@ -214,6 +214,21 @@
       border: 1px solid rgba(255, 255, 255, 0.07);
       color: var(--txt);
     }
+    .secret-row { display: flex; gap: 6px; align-items: center; margin-bottom: 9px; }
+    .secret-row input { margin-bottom: 0; flex: 1; }
+    .eye-btn {
+      padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);
+      background: #0b1020; color: #e2e8f0; cursor: pointer; font-size: 0.88rem;
+    }
+    .block-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .block-chip {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px;
+      border-radius: 999px; background: rgba(239,68,68,0.16); border: 1px solid rgba(239,68,68,0.4);
+      color: #fca5a5; font-size: 0.76rem; font-weight: 700;
+    }
+    .block-chip button {
+      background: none; border: 0; color: #fecaca; cursor: pointer; font-weight: 900; padding: 0 2px;
+    }
   </style>
 </head>
 <body>
@@ -329,14 +344,23 @@
         <div class="voz-grid">
           <div class="card">
             <h2>⚙️ Canales y Voz IA</h2>
-            <label for="inTiktok">TikTok (@usuario)</label>
-            <input type="text" id="inTiktok" placeholder="Ej: dygettito137">
+            <label for="inTiktok">TikTok (@usuario oculto)</label>
+            <div class="secret-row">
+              <input type="password" id="inTiktok" placeholder="Ej: @usuario" autocomplete="off">
+              <button type="button" class="eye-btn" onclick="toggleEye('inTiktok', this)" title="Mostrar/Ocultar">👁️</button>
+            </div>
 
-            <label for="inKick">Kick (canal)</label>
-            <input type="text" id="inKick" placeholder="Ej: dygetto">
+            <label for="inKick">Kick (canal oculto)</label>
+            <div class="secret-row">
+              <input type="password" id="inKick" placeholder="Ej: canal" autocomplete="off">
+              <button type="button" class="eye-btn" onclick="toggleEye('inKick', this)" title="Mostrar/Ocultar">👁️</button>
+            </div>
 
-            <label for="inTwitch">Twitch (canal)</label>
-            <input type="text" id="inTwitch" placeholder="Ej: dygetto">
+            <label for="inTwitch">Twitch (canal oculto)</label>
+            <div class="secret-row">
+              <input type="password" id="inTwitch" placeholder="Ej: canal" autocomplete="off">
+              <button type="button" class="eye-btn" onclick="toggleEye('inTwitch', this)" title="Mostrar/Ocultar">👁️</button>
+            </div>
 
             <label for="inVoz">Voz para comentarios</label>
             <select id="inVoz">
@@ -355,8 +379,13 @@
             <label for="inPalabras">Filtro de palabras (separadas por coma)</label>
             <input type="text" id="inPalabras" placeholder="Ej: spam, link, palabra1">
 
-            <label for="inSilenciados">Usuarios silenciados (separados por coma)</label>
-            <input type="text" id="inSilenciados" placeholder="Ej: usuario1, usuario2">
+            <label for="inBlockUser">Bloquear / silenciar persona</label>
+            <div class="secret-row">
+              <input type="password" id="inBlockUser" placeholder="Escribe @usuario a bloquear" autocomplete="off">
+              <button type="button" class="eye-btn" id="btnAddBlock" style="background:#991b1b;border-color:#ef4444;color:#fff;font-weight:800;">🚫 Bloquear</button>
+            </div>
+            <div class="block-chips" id="blockedUsersList"></div>
+            <input type="hidden" id="inSilenciados">
 
             <button type="button" class="btn btn-green" id="btnStartVoz" style="width:100%;padding:12px;">▶ Iniciar Bot de Voz</button>
             <button type="button" class="btn btn-red" id="btnStopVoz" style="width:100%;padding:12px;display:none;">⏹ Detener Bot de Voz</button>
@@ -529,12 +558,92 @@
     let reproduciendo = false;
     const vozPlayer = new Audio();
 
+    function toggleEye(id, btn) {
+      const el = $(id);
+      if (!el) return;
+      const show = el.type === 'password';
+      el.type = show ? 'text' : 'password';
+      if (btn) btn.textContent = show ? '🙈' : '👁️';
+    }
+
+    let blockedItems = [];
+    try {
+      const rawB = localStorage.getItem('sv_blocked_list');
+      if (rawB) blockedItems = JSON.parse(rawB) || [];
+    } catch (e) {}
+
+    function maskShort(u) {
+      const s = String(u || '').replace(/^@/, '').trim();
+      if (!s) return '***';
+      if (s.length <= 2) return '***';
+      return s[0] + '***' + s[s.length - 1];
+    }
+
+    function syncBlockedField() {
+      if ($('inSilenciados')) $('inSilenciados').value = blockedItems.filter(x => !x.token).map(x => x.raw).join(',');
+      localStorage.setItem('sv_blocked_list', JSON.stringify(blockedItems.filter(x => !x.token)));
+      localStorage.setItem('sv_inSilenciados', $('inSilenciados') ? $('inSilenciados').value : '');
+      const box = $('blockedUsersList');
+      if (!box) return;
+      box.innerHTML = '';
+      blockedItems.forEach((it, idx) => {
+        const chip = document.createElement('span');
+        chip.className = 'block-chip';
+        chip.textContent = '🚫 ' + it.label + ' ';
+        const x = document.createElement('button');
+        x.type = 'button';
+        x.textContent = '✕';
+        x.title = 'Desbloquear';
+        x.onclick = () => {
+          const removed = blockedItems.splice(idx, 1)[0];
+          syncBlockedField();
+          if (vozSid) {
+            if (removed.token) {
+              fetch('/api/voz/session/mute', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ sid: vozSid, token: removed.token, action: 'unmute' })
+              }).catch(() => {});
+            } else {
+              fetch('/api/voz/session/filter', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ sid: vozSid, palabras_bloqueadas: $('inPalabras').value, usuarios_silenciados: $('inSilenciados').value })
+              }).catch(() => {});
+            }
+          }
+        };
+        chip.appendChild(x);
+        box.appendChild(chip);
+      });
+    }
+
+    if ($('btnAddBlock')) {
+      $('btnAddBlock').onclick = () => {
+        const raw = $('inBlockUser').value.trim().replace(/^@/, '');
+        if (!raw) return;
+        $('inBlockUser').value = '';
+        if (!blockedItems.some(x => (x.raw || '').toLowerCase() === raw.toLowerCase())) {
+          blockedItems.push({ raw, label: maskShort(raw), token: '' });
+          syncBlockedField();
+          if (vozSid) {
+            fetch('/api/voz/session/filter', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ sid: vozSid, palabras_bloqueadas: $('inPalabras').value, usuarios_silenciados: $('inSilenciados').value })
+            }).catch(() => {});
+          }
+        }
+      };
+    }
+
     ['inTiktok', 'inKick', 'inTwitch', 'inPalabras', 'inSilenciados'].forEach(k => {
       const saved = localStorage.getItem('sv_' + k);
       if (saved && $(k)) $(k).value = saved;
     });
     const savedVoz = localStorage.getItem('sv_inVoz_com');
     if (savedVoz && $('inVoz')) $('inVoz').value = savedVoz;
+    if (!blockedItems.length && $('inSilenciados') && $('inSilenciados').value) {
+      blockedItems = $('inSilenciados').value.split(',').map(s => s.trim()).filter(Boolean).map(raw => ({ raw, label: maskShort(raw), token: '' }));
+    }
+    syncBlockedField();
 
     function setEstadoVoz(texto, live) {
       $('lblEstadoVoz').textContent = texto;
@@ -558,6 +667,11 @@
         mb.style.cssText = 'background:#1e293b;color:#fff;border:1px solid rgba(255,255,255,0.16);border-radius:6px;padding:2px 7px;cursor:pointer;font-size:0.76rem;flex-shrink:0;';
         mb.onclick = async () => {
           mb.disabled = true;
+          const label = (txt.split(':', 1)[0] || '***').replace(/^[^\w*]+/, '').trim();
+          if (!blockedItems.some(x => x.token === uidTok)) {
+            blockedItems.push({ raw: '', label: label || '***', token: uidTok });
+            syncBlockedField();
+          }
           await fetch('/api/voz/session/mute', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -625,7 +739,83 @@
 
     $('btnStartVoz').onclick = async () => {
       try { vozPlayer.play().catch(()=>{}); } catch(e){}
-      ['inTiktok', 'inKick', 'inTwitch', 'inPalabras', 'inSilenciados'].forEach(k => {
+      function toggleEye(id, btn) {
+      const el = $(id);
+      if (!el) return;
+      const show = el.type === 'password';
+      el.type = show ? 'text' : 'password';
+      if (btn) btn.textContent = show ? '🙈' : '👁️';
+    }
+
+    let blockedItems = [];
+    try {
+      const rawB = localStorage.getItem('sv_blocked_list');
+      if (rawB) blockedItems = JSON.parse(rawB) || [];
+    } catch (e) {}
+
+    function maskShort(u) {
+      const s = String(u || '').replace(/^@/, '').trim();
+      if (!s) return '***';
+      if (s.length <= 2) return '***';
+      return s[0] + '***' + s[s.length - 1];
+    }
+
+    function syncBlockedField() {
+      if ($('inSilenciados')) $('inSilenciados').value = blockedItems.filter(x => !x.token).map(x => x.raw).join(',');
+      localStorage.setItem('sv_blocked_list', JSON.stringify(blockedItems.filter(x => !x.token)));
+      localStorage.setItem('sv_inSilenciados', $('inSilenciados') ? $('inSilenciados').value : '');
+      const box = $('blockedUsersList');
+      if (!box) return;
+      box.innerHTML = '';
+      blockedItems.forEach((it, idx) => {
+        const chip = document.createElement('span');
+        chip.className = 'block-chip';
+        chip.textContent = '🚫 ' + it.label + ' ';
+        const x = document.createElement('button');
+        x.type = 'button';
+        x.textContent = '✕';
+        x.title = 'Desbloquear';
+        x.onclick = () => {
+          const removed = blockedItems.splice(idx, 1)[0];
+          syncBlockedField();
+          if (vozSid) {
+            if (removed.token) {
+              fetch('/api/voz/session/mute', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ sid: vozSid, token: removed.token, action: 'unmute' })
+              }).catch(() => {});
+            } else {
+              fetch('/api/voz/session/filter', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ sid: vozSid, palabras_bloqueadas: $('inPalabras').value, usuarios_silenciados: $('inSilenciados').value })
+              }).catch(() => {});
+            }
+          }
+        };
+        chip.appendChild(x);
+        box.appendChild(chip);
+      });
+    }
+
+    if ($('btnAddBlock')) {
+      $('btnAddBlock').onclick = () => {
+        const raw = $('inBlockUser').value.trim().replace(/^@/, '');
+        if (!raw) return;
+        $('inBlockUser').value = '';
+        if (!blockedItems.some(x => (x.raw || '').toLowerCase() === raw.toLowerCase())) {
+          blockedItems.push({ raw, label: maskShort(raw), token: '' });
+          syncBlockedField();
+          if (vozSid) {
+            fetch('/api/voz/session/filter', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ sid: vozSid, palabras_bloqueadas: $('inPalabras').value, usuarios_silenciados: $('inSilenciados').value })
+            }).catch(() => {});
+          }
+        }
+      };
+    }
+
+    ['inTiktok', 'inKick', 'inTwitch', 'inPalabras', 'inSilenciados'].forEach(k => {
         localStorage.setItem('sv_' + k, $(k).value.trim());
       });
       localStorage.setItem('sv_inVoz_com', $('inVoz').value.trim());
