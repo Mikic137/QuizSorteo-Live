@@ -126,10 +126,19 @@
         <label><input type="checkbox" id="chkReg" checked> Leer regalos (Goku IA 🥋)</label>
         <label><input type="checkbox" id="chkNom" checked> Leer nombre de usuario</label>
         <label><input type="checkbox" id="chkFans"> Solo Club de Fans / Subs</label>
+        <label><input type="checkbox" id="chkSoloVips"> Solo VIPs (usan !g / !b)</label>
       </div>
 
       <label for="inPalabras">Filtro de palabras (separadas por coma)</label>
       <input type="text" id="inPalabras" placeholder="Ej: spam, link, palabra1">
+
+      <label for="inVipUser">Agregar VIP (1 clic, usan !g / !goku y !b / !bulma)</label>
+      <div class="secret-row">
+        <input type="password" id="inVipUser" placeholder="Escribe @usuario VIP" autocomplete="off">
+        <button type="button" class="eye-btn" id="btnAddVip" style="background:#854d0e;border-color:#eab308;color:#fef08a;font-weight:800;">👑 VIP</button>
+      </div>
+      <div class="block-chips" id="vipUsersList"></div>
+      <input type="hidden" id="inVips">
 
       <label for="inBlockUser">Bloquear / silenciar persona</label>
       <div class="secret-row">
@@ -208,6 +217,10 @@
         x.onclick = () => {
           const removed = blockedItems.splice(idx, 1)[0];
           syncBlockedField();
+    if (!vipItems.length && $('inVips') && $('inVips').value) {
+      vipItems = $('inVips').value.split(',').map(s => s.trim()).filter(Boolean).map(raw => ({ raw, label: maskShort(raw), token: '' }));
+    }
+    syncVipField();
           if (sid) {
             if (removed.token) {
               fetch('/api/voz/session/mute', {
@@ -235,6 +248,10 @@
         if (!blockedItems.some(x => (x.raw || '').toLowerCase() === raw.toLowerCase())) {
           blockedItems.push({ raw, label: maskShort(raw), token: '' });
           syncBlockedField();
+    if (!vipItems.length && $('inVips') && $('inVips').value) {
+      vipItems = $('inVips').value.split(',').map(s => s.trim()).filter(Boolean).map(raw => ({ raw, label: maskShort(raw), token: '' }));
+    }
+    syncVipField();
           if (sid) {
             fetch('/api/voz/session/filter', {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -245,7 +262,62 @@
       };
     }
 
-    ['inTiktok', 'inKick', 'inTwitch', 'inPalabras', 'inSilenciados'].forEach(k => {
+    let vipItems = [];
+    try {
+      const rawV = localStorage.getItem('sv_' + TESTER_KEY + '_vip_list');
+      if (rawV) vipItems = JSON.parse(rawV) || [];
+    } catch (e) {}
+
+    function syncVipField() {
+      if ($('inVips')) $('inVips').value = vipItems.filter(x => !x.token).map(x => x.raw).join(',');
+      localStorage.setItem('sv_' + TESTER_KEY + '_vip_list', JSON.stringify(vipItems.filter(x => !x.token)));
+      localStorage.setItem('sv_' + TESTER_KEY + '_inVips', $('inVips') ? $('inVips').value : '');
+      const box = $('vipUsersList');
+      if (!box) return;
+      box.innerHTML = '';
+      vipItems.forEach((it, idx) => {
+        const chip = document.createElement('span');
+        chip.className = 'block-chip';
+        chip.style.cssText = 'background:rgba(234,179,8,0.16);border-color:rgba(234,179,8,0.45);color:#fde047;';
+        chip.textContent = '👑 ' + it.label + ' ';
+        const x = document.createElement('button');
+        x.type = 'button'; x.textContent = '✕'; x.title = 'Quitar VIP';
+        x.style.color = '#fef08a';
+        x.onclick = () => {
+          const removed = vipItems.splice(idx, 1)[0];
+          syncVipField();
+          if (sid) {
+            if (removed.token) {
+              fetch('/api/voz/session/vip', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sid, token: removed.token, action: 'remove' }) }).catch(()=>{});
+            } else {
+              fetch('/api/voz/session/filter', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sid, usuarios_vip: $('inVips').value }) }).catch(()=>{});
+            }
+          }
+        };
+        chip.appendChild(x);
+        box.appendChild(chip);
+      });
+    }
+
+    if ($('btnAddVip')) {
+      $('btnAddVip').onclick = () => {
+        const raw = $('inVipUser').value.trim().replace(/^@/, '');
+        if (!raw) return;
+        $('inVipUser').value = '';
+        if (!vipItems.some(x => (x.raw || '').toLowerCase() === raw.toLowerCase())) {
+          vipItems.push({ raw, label: maskShort(raw), token: '' });
+          syncVipField();
+          if (sid) {
+            fetch('/api/voz/session/filter', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ sid, usuarios_vip: $('inVips').value })
+            }).catch(()=>{});
+          }
+        }
+      };
+    }
+
+    ['inTiktok', 'inKick', 'inTwitch', 'inPalabras', 'inSilenciados', 'inVips'].forEach(k => {
       const qName = k.replace('in', '').toLowerCase();
       const qVal = qp.get(qName);
       if (qVal) {
@@ -261,6 +333,10 @@
       blockedItems = $('inSilenciados').value.split(',').map(s => s.trim()).filter(Boolean).map(raw => ({ raw, label: maskShort(raw), token: '' }));
     }
     syncBlockedField();
+    if (!vipItems.length && $('inVips') && $('inVips').value) {
+      vipItems = $('inVips').value.split(',').map(s => s.trim()).filter(Boolean).map(raw => ({ raw, label: maskShort(raw), token: '' }));
+    }
+    syncVipField();
 
     function startKeepAlive() {
       try {
@@ -346,11 +422,30 @@
       span.textContent = txt;
       div.appendChild(span);
       if (uidTok && sid) {
+        const acts = document.createElement('span');
+        acts.style.cssText = 'display:inline-flex;gap:4px;flex-shrink:0;';
+        const vb = document.createElement('button');
+        vb.type = 'button';
+        vb.textContent = '👑';
+        vb.title = 'Hacer VIP (1 clic)';
+        vb.style.cssText = 'background:#422006;color:#fde047;border:1px solid rgba(234,179,8,0.4);border-radius:6px;padding:2px 7px;cursor:pointer;font-size:0.76rem;';
+        vb.onclick = async () => {
+          vb.disabled = true;
+          const label = (txt.split(':', 1)[0] || '***').replace(/^[^\w*]+/, '').trim();
+          if (!vipItems.some(x => x.token === uidTok)) {
+            vipItems.push({ raw: '', label: label || '***', token: uidTok });
+            syncVipField();
+          }
+          await fetch('/api/voz/session/vip', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sid, token: uidTok, action: 'add' })
+          }).catch(() => {});
+        };
         const mb = document.createElement('button');
         mb.type = 'button';
         mb.textContent = '🔇';
         mb.title = 'Silenciar usuario';
-        mb.style.cssText = 'background:#27272a;color:#fff;border:1px solid rgba(255,255,255,0.16);border-radius:6px;padding:2px 7px;cursor:pointer;font-size:0.76rem;flex-shrink:0;';
+        mb.style.cssText = 'background:#27272a;color:#fff;border:1px solid rgba(255,255,255,0.16);border-radius:6px;padding:2px 7px;cursor:pointer;font-size:0.76rem;';
         mb.onclick = async () => {
           mb.disabled = true;
           const label = (txt.split(':', 1)[0] || '***').replace(/^[^\w*]+/, '').trim();
@@ -364,7 +459,8 @@
             body: JSON.stringify({ sid, token: uidTok })
           }).catch(() => {});
         };
-        div.appendChild(mb);
+        acts.append(vb, mb);
+        div.appendChild(acts);
       }
       $('logBox').prepend(div);
       while ($('logBox').children.length > 25) $('logBox').lastChild.remove();
@@ -465,6 +561,10 @@
         x.onclick = () => {
           const removed = blockedItems.splice(idx, 1)[0];
           syncBlockedField();
+    if (!vipItems.length && $('inVips') && $('inVips').value) {
+      vipItems = $('inVips').value.split(',').map(s => s.trim()).filter(Boolean).map(raw => ({ raw, label: maskShort(raw), token: '' }));
+    }
+    syncVipField();
           if (sid) {
             if (removed.token) {
               fetch('/api/voz/session/mute', {
@@ -492,6 +592,10 @@
         if (!blockedItems.some(x => (x.raw || '').toLowerCase() === raw.toLowerCase())) {
           blockedItems.push({ raw, label: maskShort(raw), token: '' });
           syncBlockedField();
+    if (!vipItems.length && $('inVips') && $('inVips').value) {
+      vipItems = $('inVips').value.split(',').map(s => s.trim()).filter(Boolean).map(raw => ({ raw, label: maskShort(raw), token: '' }));
+    }
+    syncVipField();
           if (sid) {
             fetch('/api/voz/session/filter', {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -502,7 +606,62 @@
       };
     }
 
-    ['inTiktok', 'inKick', 'inTwitch', 'inPalabras', 'inSilenciados'].forEach(k => {
+    let vipItems = [];
+    try {
+      const rawV = localStorage.getItem('sv_' + TESTER_KEY + '_vip_list');
+      if (rawV) vipItems = JSON.parse(rawV) || [];
+    } catch (e) {}
+
+    function syncVipField() {
+      if ($('inVips')) $('inVips').value = vipItems.filter(x => !x.token).map(x => x.raw).join(',');
+      localStorage.setItem('sv_' + TESTER_KEY + '_vip_list', JSON.stringify(vipItems.filter(x => !x.token)));
+      localStorage.setItem('sv_' + TESTER_KEY + '_inVips', $('inVips') ? $('inVips').value : '');
+      const box = $('vipUsersList');
+      if (!box) return;
+      box.innerHTML = '';
+      vipItems.forEach((it, idx) => {
+        const chip = document.createElement('span');
+        chip.className = 'block-chip';
+        chip.style.cssText = 'background:rgba(234,179,8,0.16);border-color:rgba(234,179,8,0.45);color:#fde047;';
+        chip.textContent = '👑 ' + it.label + ' ';
+        const x = document.createElement('button');
+        x.type = 'button'; x.textContent = '✕'; x.title = 'Quitar VIP';
+        x.style.color = '#fef08a';
+        x.onclick = () => {
+          const removed = vipItems.splice(idx, 1)[0];
+          syncVipField();
+          if (sid) {
+            if (removed.token) {
+              fetch('/api/voz/session/vip', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sid, token: removed.token, action: 'remove' }) }).catch(()=>{});
+            } else {
+              fetch('/api/voz/session/filter', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sid, usuarios_vip: $('inVips').value }) }).catch(()=>{});
+            }
+          }
+        };
+        chip.appendChild(x);
+        box.appendChild(chip);
+      });
+    }
+
+    if ($('btnAddVip')) {
+      $('btnAddVip').onclick = () => {
+        const raw = $('inVipUser').value.trim().replace(/^@/, '');
+        if (!raw) return;
+        $('inVipUser').value = '';
+        if (!vipItems.some(x => (x.raw || '').toLowerCase() === raw.toLowerCase())) {
+          vipItems.push({ raw, label: maskShort(raw), token: '' });
+          syncVipField();
+          if (sid) {
+            fetch('/api/voz/session/filter', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ sid, usuarios_vip: $('inVips').value })
+            }).catch(()=>{});
+          }
+        }
+      };
+    }
+
+    ['inTiktok', 'inKick', 'inTwitch', 'inPalabras', 'inSilenciados', 'inVips'].forEach(k => {
         localStorage.setItem('sv_' + TESTER_KEY + '_' + k, $(k).value.trim());
       });
       localStorage.setItem('sv_' + TESTER_KEY + '_inVoz_com', $('inVoz').value.trim());
@@ -520,8 +679,10 @@
           leer_regalos: $('chkReg').checked,
           leer_nombre: $('chkNom').checked,
           solo_fans: $('chkFans').checked,
+          solo_vips: $('chkSoloVips').checked,
           palabras_bloqueadas: $('inPalabras').value,
           usuarios_silenciados: $('inSilenciados').value,
+          usuarios_vip: $('inVips').value,
           cooldown: 5
         })
       });
@@ -539,17 +700,20 @@
       startBgPolling();
     };
 
-    ['inPalabras', 'inSilenciados'].forEach(k => {
-      $(k).addEventListener('change', () => {
-        localStorage.setItem('sv_' + TESTER_KEY + '_' + k, $(k).value.trim());
+    ['inPalabras', 'inSilenciados', 'inVips', 'chkFans', 'chkSoloVips'].forEach(k => {
+      if ($(k)) $(k).addEventListener('change', () => {
+        if ($(k).type !== 'checkbox') localStorage.setItem('sv_' + TESTER_KEY + '_' + k, $(k).value.trim());
         if (sid) {
           fetch('/api/voz/session/filter', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               sid,
+              solo_fans: $('chkFans').checked,
+              solo_vips: $('chkSoloVips').checked,
               palabras_bloqueadas: $('inPalabras').value,
-              usuarios_silenciados: $('inSilenciados').value
+              usuarios_silenciados: $('inSilenciados').value,
+              usuarios_vip: $('inVips').value
             })
           }).catch(() => {});
         }

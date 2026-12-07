@@ -57,7 +57,27 @@ FISH_VOICES = {
         "pitch": "+2Hz",
         "rate": "0%",
     },
+    "fish:bulma": {
+        "label": "🌸 Bulma (Voz IA - Fish Audio)",
+        "model_id": os.environ.get("FISH_BULMA_MODEL_ID", "392155b6ab2a47c483b0f463f0b8e0d9").strip(),
+        "fallback": "es-MX-DaliaNeural",
+        "pitch": "+14Hz",
+        "rate": "+8%",
+    },
 }
+
+_CMD_IA_RE = re.compile(r"^!(b|bulma|g|goku)\s+(.+)$", re.IGNORECASE)
+
+
+def _extraer_comando_ia(texto):
+    m = _CMD_IA_RE.match(str(texto or "").strip())
+    if not m:
+        return None, str(texto or "")
+    cmd = m.group(1).lower()
+    msg = m.group(2).strip()
+    if cmd in ("b", "bulma"):
+        return "fish:bulma", msg
+    return "fish:goku", msg
 
 VOCES = {
     "es-MX-JorgeNeural": "Jorge (México - Masculina)",
@@ -200,15 +220,42 @@ class StreamSession:
         self.user_cd = {}
         self.token_to_user = {}
         self.muted_users = set()
+        self.vip_users = set()
         self.blocked_words = []
         self._warned_no_fish_key = False
-        self.actualizar_filtros(cfg.get("palabras_bloqueadas", ""), cfg.get("usuarios_silenciados", ""))
+        self.actualizar_filtros(
+            cfg.get("palabras_bloqueadas", ""),
+            cfg.get("usuarios_silenciados", ""),
+            cfg.get("usuarios_vip", ""),
+        )
 
-    def actualizar_filtros(self, palabras_str=None, silenciados_str=None):
+    def actualizar_filtros(self, palabras_str=None, silenciados_str=None, vips_str=None):
         if palabras_str is not None:
             self.blocked_words = [w.strip() for w in str(palabras_str).split(",") if w.strip()]
         if silenciados_str is not None:
             self.muted_users = {u.strip().lstrip("@").lower() for u in str(silenciados_str).split(",") if u.strip()}
+        if vips_str is not None:
+            self.vip_users = {u.strip().lstrip("@").lower() for u in str(vips_str).split(",") if u.strip()}
+
+    def agregar_vip(self, usuario_o_token):
+        key = str(usuario_o_token or "").strip().lstrip("@")
+        real = self.token_to_user.get(key, key.lower())
+        if real:
+            self.vip_users.add(real)
+            vis, _ = enmascarar_usuario(self.sid, real)
+            self.push_event({"type": "log", "msg": f"👑 VIP agregado: {vis}"})
+            return True
+        return False
+
+    def quitar_vip(self, usuario_o_token):
+        key = str(usuario_o_token or "").strip().lstrip("@")
+        real = self.token_to_user.get(key, key.lower())
+        if real and real in self.vip_users:
+            self.vip_users.discard(real)
+            vis, _ = enmascarar_usuario(self.sid, real)
+            self.push_event({"type": "log", "msg": f"VIP quitado: {vis}"})
+            return True
+        return False
 
     def silenciar(self, usuario_o_token):
         key = str(usuario_o_token or "").strip().lstrip("@")
@@ -238,7 +285,7 @@ class StreamSession:
         except Exception:
             pass
 
-    def encolar_tts(self, tipo, usuario, texto_hablar, texto_log):
+    def encolar_tts(self, tipo, usuario, texto_hablar, texto_log, voz_override=None):
         if not self.running:
             return
         u_clean = str(usuario or "").strip()
@@ -265,7 +312,7 @@ class StreamSession:
             self.user_cd[u_key] = ahora
         try:
             if not self.tts_q.full():
-                self.tts_q.put_nowait((tipo, masked, tok, texto_hablar, texto_log_oculto))
+                self.tts_q.put_nowait((tipo, masked, tok, texto_hablar, texto_log_oculto, voz_override))
         except Exception:
             pass
 
@@ -290,12 +337,14 @@ class StreamSession:
                 self.stop()
                 break
             try:
-                tipo, masked_u, uid_tok, texto_hablar, texto_log = self.tts_q.get(timeout=1.5)
+                tipo, masked_u, uid_tok, texto_hablar, texto_log, voz_override = self.tts_q.get(timeout=1.5)
             except queue.Empty:
                 continue
             try:
                 if tipo == "regalo":
                     voz = "fish:goku"
+                elif voz_override in FISH_VOICES:
+                    voz = voz_override
                 else:
                     voz = self.cfg.get("voz", "es-MX-JorgeNeural")
                     if voz not in VOCES:
@@ -342,20 +391,57 @@ class StreamSession:
     def _es_club_fans_tiktok(ev):
         if getattr(ev, "user_is_super_fan", False):
             return True
+        ui = getattr(ev, "user_identity", None)
+        if ui and (
+            getattr(ui, "is_subscriber_of_anchor", False)
+            or getattr(ui, "is_moderator_of_anchor", False)
+            or getattr(ui, "is_anchor", False)
+        ):
+            return True
         u = getattr(ev, "user", None)
         if not u:
             return False
+        if getattr(u, "is_subscribe", False):
+            return True
         fc = getattr(u, "fans_club", None)
-        if fc and getattr(fc, "data", None) and (getattr(fc.data, "level", 0) or 0) > 0:
+        if fc:
+            data = getattr(fc, "data", None) or getattr(fc, "prefer_data", None)
+            if data and (getattr(data, "level", 0) or 0) > 0:
+                return True
+        fci = getattr(u, "fans_club_info", None)
+        if fci and ((getattr(fci, "fans_level", 0) or 0) > 0 or (getattr(fci, "fans_score", 0) or 0) > 0):
             return True
         for b in (getattr(u, "badge_list", None) or []):
-            txt = str(getattr(b, "text", "") or "").lower()
-            if "fan" in txt or "club" in txt or "equipo" in txt:
+            scene = getattr(b, "badge_scene", None)
+            scene_val = getattr(scene, "value", scene)
+            if scene_val in (4, 8, 10):
+                return True
+            txt = f"{getattr(b, 'text', '')} {b}".lower()
+            if "fan" in txt or "club" in txt or "equipo" in txt or "sub" in txt:
                 return True
         sub = getattr(u, "subscribe_info", None)
         if sub and getattr(sub, "is_member", False):
             return True
         return False
+
+    def _procesar_comentario_chat(self, plat_icon, u, nick_alt, raw_txt, es_miembro):
+        txt_raw = str(raw_txt or "").strip()
+        u_key = str(u or "").strip().lstrip("@").lower()
+        alt_key = str(nick_alt or "").strip().lstrip("@").lower()
+        es_vip = (u_key in self.vip_users) or (alt_key and alt_key in self.vip_users) or bool(es_miembro)
+        if self.cfg.get("solo_fans", False) and not es_miembro:
+            if not (self.cfg.get("solo_vips", False) and es_vip):
+                return
+        elif self.cfg.get("solo_vips", False) and not es_vip:
+            return
+        ia_voz, msg_sin_cmd = _extraer_comando_ia(txt_raw)
+        if ia_voz and not es_vip:
+            ia_voz = None
+        txt = limpiar_texto(msg_sin_cmd if ia_voz else txt_raw)[:120]
+        if not txt:
+            return
+        tag_ia = "🥋 " if ia_voz == "fish:goku" else ("🌸 " if ia_voz == "fish:bulma" else "")
+        self.encolar_tts("comentario", u, self._frase_comentario(u, txt), f"{plat_icon} {tag_ia}{u}: {txt}", voz_override=ia_voz)
 
     def _run_tiktok(self):
         user = self.cfg["tiktok"].lstrip("@").strip()
@@ -371,12 +457,9 @@ class StreamSession:
                     async def _on_c(ev):
                         if not self.running or not self.cfg.get("leer_comentarios", True):
                             return
-                        if self.cfg.get("solo_fans", False) and not self._es_club_fans_tiktok(ev):
-                            return
                         u = getattr(ev.user, "nickname", None) or getattr(ev.user, "unique_id", "Alguien")
-                        txt = limpiar_texto(getattr(ev, "comment", ""))[:120]
-                        if txt:
-                            self.encolar_tts("comentario", u, self._frase_comentario(u, txt), f"🎵 {u}: {txt}")
+                        uid = getattr(ev.user, "unique_id", "")
+                        self._procesar_comentario_chat("🎵", u, uid, getattr(ev, "comment", ""), self._es_club_fans_tiktok(ev))
 
                     @client.on(GiftEvent)
                     async def _on_g(ev):
@@ -460,15 +543,10 @@ class StreamSession:
                         ev_data = json.loads(pub.get("data")) if isinstance(pub.get("data"), str) else (pub.get("data") or {})
                         if "ChatMessage" in str(ev_name) and self.cfg.get("leer_comentarios", True):
                             sender = ev_data.get("sender", {}) or {}
-                            if self.cfg.get("solo_fans", False):
-                                badges = sender.get("identity", {}).get("badges", []) if isinstance(sender.get("identity"), dict) else []
-                                es_miembro = any(str(b.get("type", "")).lower() in ("subscriber", "founder", "vip", "moderator", "broadcaster") for b in badges if isinstance(b, dict))
-                                if not es_miembro:
-                                    continue
+                            badges = sender.get("identity", {}).get("badges", []) if isinstance(sender.get("identity"), dict) else []
+                            es_miembro = any(str(b.get("type", "")).lower() in ("subscriber", "founder", "vip", "moderator", "broadcaster") for b in badges if isinstance(b, dict))
                             u = sender.get("username", "Alguien")
-                            txt = limpiar_texto(ev_data.get("content", ""))[:120]
-                            if txt:
-                                self.encolar_tts("comentario", u, self._frase_comentario(u, txt), f"🟢 {u}: {txt}")
+                            self._procesar_comentario_chat("🟢", u, "", ev_data.get("content", ""), es_miembro)
                     except Exception:
                         pass
 
@@ -504,16 +582,13 @@ class StreamSession:
                         if line.startswith("PING"):
                             await ws.send("PONG :tmi.twitch.tv")
                         elif " PRIVMSG " in line and self.cfg.get("leer_comentarios", True):
-                            if self.cfg.get("solo_fans", False):
-                                mb = re.search(r"badges=([^;]*)", line)
-                                bstr = (mb.group(1) if mb else "").lower()
-                                if not any(k in bstr for k in ("subscriber", "founder", "vip", "moderator", "broadcaster")):
-                                    continue
+                            mb = re.search(r"badges=([^;]*)", line)
+                            bstr = (mb.group(1) if mb else "").lower()
+                            es_miembro = any(k in bstr for k in ("subscriber", "founder", "vip", "moderator", "broadcaster"))
                             m = re.search(r"display-name=([^;]*)", line)
                             u = (m.group(1) if m and m.group(1) else line.split("!", 1)[0].lstrip(":@"))
-                            txt = limpiar_texto(line.split(" PRIVMSG ", 1)[1].split(" :", 1)[-1])[:120]
-                            if txt:
-                                self.encolar_tts("comentario", u, self._frase_comentario(u, txt), f"🟣 {u}: {txt}")
+                            raw_msg = line.split(" PRIVMSG ", 1)[1].split(" :", 1)[-1]
+                            self._procesar_comentario_chat("🟣", u, "", raw_msg, es_miembro)
 
         try:
             loop.run_until_complete(_ws())
@@ -551,8 +626,10 @@ def api_voz_start():
         "leer_regalos": bool(d.get("leer_regalos", True)),
         "leer_nombre": bool(d.get("leer_nombre", True)),
         "solo_fans": bool(d.get("solo_fans", False)),
+        "solo_vips": bool(d.get("solo_vips", False)),
         "palabras_bloqueadas": str(d.get("palabras_bloqueadas") or ""),
         "usuarios_silenciados": str(d.get("usuarios_silenciados") or ""),
+        "usuarios_vip": str(d.get("usuarios_vip") or ""),
         "cooldown": max(0, min(60, int(d.get("cooldown", 5)))),
     }
     sess = StreamSession(sid, cfg)
@@ -595,9 +672,27 @@ def api_voz_filter():
         sess = _sesiones.get(sid)
     if not sess:
         return jsonify({"ok": False, "error": "Sesión no activa"}), 404
-    sess.actualizar_filtros(d.get("palabras_bloqueadas"), d.get("usuarios_silenciados"))
-    sess.push_event({"type": "log", "msg": "🛡️ Filtros de palabras y silenciados actualizados"})
+    if "solo_fans" in d:
+        sess.cfg["solo_fans"] = bool(d.get("solo_fans"))
+    if "solo_vips" in d:
+        sess.cfg["solo_vips"] = bool(d.get("solo_vips"))
+    sess.actualizar_filtros(d.get("palabras_bloqueadas"), d.get("usuarios_silenciados"), d.get("usuarios_vip"))
+    sess.push_event({"type": "log", "msg": "🛡️ Filtros y VIPs actualizados"})
     return jsonify({"ok": True})
+
+
+@bp.route("/api/voz/session/vip", methods=["POST"])
+def api_voz_vip():
+    d = request.get_json(silent=True) or {}
+    sid = str(d.get("sid") or "")
+    tok = str(d.get("token") or d.get("usuario") or "").strip()
+    action = str(d.get("action") or "add").strip().lower()
+    with _sess_lock:
+        sess = _sesiones.get(sid)
+    if not sess:
+        return jsonify({"ok": False, "error": "Sesión no activa"}), 404
+    ok = sess.quitar_vip(tok) if action == "remove" else sess.agregar_vip(tok)
+    return jsonify({"ok": ok})
 
 
 @bp.route("/api/voz/session/events/<sid>")
