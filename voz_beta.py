@@ -409,8 +409,9 @@ class StreamSession:
 
 
 @bp.route("/voz")
-def voz_index():
-    return render_template("voz.html", voces=VOCES)
+@bp.route("/voz/<tester>")
+def voz_index(tester=None):
+    return render_template("voz.html", voces=VOCES, tester=tester or "default")
 
 
 @bp.route("/api/voz/session/start", methods=["POST"])
