@@ -1016,11 +1016,11 @@ def api_voz_audio(aid):
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "9")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "1.9"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "10")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "1.10"),
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "Acceso protegido con usuario y contraseña.",
+            "Tarjeta fija de aviso cuando hay una nueva versión disponible.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
