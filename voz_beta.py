@@ -249,7 +249,7 @@ class StreamSession:
         self.events = queue.Queue(maxsize=40)
         self.tts_q = queue.Queue(maxsize=25)
         self.user_cd = {}
-        self.ia_user_cd = {}
+        self._ia_lock = threading.Lock()
         self.ia_global_cd = 0.0
         self.token_to_user = {}
         self.muted_users = set()
@@ -341,11 +341,11 @@ class StreamSession:
         if voz_override:
             ia_cd = max(0, int(self.cfg.get("ia_cooldown", 20)))
             if ia_cd > 0:
-                global_gap = min(4, ia_cd)
-                if (ahora - self.ia_user_cd.get(u_key, 0) < ia_cd) or (ahora - self.ia_global_cd < global_gap):
-                    return
-                self.ia_user_cd[u_key] = ahora
-                self.ia_global_cd = ahora
+                with self._ia_lock:
+                    ahora_ia = time.time()
+                    if ahora_ia - self.ia_global_cd < ia_cd:
+                        return
+                    self.ia_global_cd = ahora_ia
         cd = int(self.cfg.get("cooldown", 5))
         if tipo == "comentario" and cd > 0:
             if ahora - self.user_cd.get(u_key, 0) < cd:
@@ -766,11 +766,11 @@ def api_voz_audio(aid):
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "7")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "1.7"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "8")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "1.8"),
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "Evita bloqueo tras 25 min en segundo plano y corrige filtro de palabras falsas.",
+            "Cooldown global para !g/!b y corrección de pantalla negra al volver a la app.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
