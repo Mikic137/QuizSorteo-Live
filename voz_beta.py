@@ -138,8 +138,8 @@ def es_groseria(texto):
     tokens = re.findall(r"[a-z0-9]+", norm)
     compacto = "".join(tokens)
     for m in _GROSERIAS:
-        if len(m) <= 3:
-            if m in tokens:
+        if len(m) <= 5:
+            if any(tok == m or tok == m + "s" for tok in tokens):
                 return True
         elif m in compacto or any(m in tok for tok in tokens):
             return True
@@ -766,11 +766,11 @@ def api_voz_audio(aid):
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "6")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "1.6"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "7")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "1.7"),
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "Audio multimedia 44.1kHz (ALLOW_CAPTURE_BY_ALL) para mejor captura interna con audífonos.",
+            "Evita bloqueo tras 25 min en segundo plano y corrige filtro de palabras falsas.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
