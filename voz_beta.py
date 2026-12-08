@@ -766,11 +766,11 @@ def api_voz_audio(aid):
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "4")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "1.4"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "5")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "1.5"),
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "Control deslizante de volumen en vivo y aviso de audífonos al iniciar.",
+            "Evita hilos de audio duplicados que causaban eco o doble voz.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
