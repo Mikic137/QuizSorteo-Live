@@ -95,6 +95,22 @@
       <p>Lee comentarios y regalos de TikTok, Kick y Twitch en tiempo real sin PC.</p>
     </div>
 
+    <div class="card" id="authCard">
+      <div id="authLoggedOut">
+        <label for="inAuthUser">🔐 Iniciar sesión (solo usuarios autorizados)</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+          <input type="text" id="inAuthUser" placeholder="Usuario" autocomplete="username" style="flex:1;min-width:120px;">
+          <input type="password" id="inAuthPass" placeholder="Contraseña" autocomplete="current-password" style="flex:1;min-width:120px;">
+          <button type="button" class="btn btn-green" id="btnVozLogin" style="padding:10px 14px;">Entrar</button>
+        </div>
+        <div id="authErr" style="color:#fca5a5;font-size:0.8rem;"></div>
+      </div>
+      <div id="authLoggedIn" style="display:none;justify-content:space-between;align-items:center;gap:8px;">
+        <span id="authUserLabel" style="font-size:0.86rem;color:#86efac;font-weight:700;"></span>
+        <button type="button" class="eye-btn" id="btnVozLogout" style="font-size:0.78rem;">Cerrar sesión</button>
+      </div>
+    </div>
+
     <div class="card">
       <label for="inTiktok">TikTok (@usuario oculto)</label>
       <div class="secret-row">
@@ -167,6 +183,73 @@
   <script>
     const $ = id => document.getElementById(id);
     const TESTER_KEY = {{ tester|tojson }};
+    const IS_ADMIN = {{ es_admin|default(false)|tojson }};
+    let authToken = localStorage.getItem('sv_auth_token') || '';
+    let authUser = localStorage.getItem('sv_auth_user') || '';
+
+    function refreshAuthUI() {
+      if (IS_ADMIN) {
+        $('authLoggedOut').style.display = 'none';
+        $('authLoggedIn').style.display = 'flex';
+        $('authUserLabel').textContent = '✅ Sesión Admin activa';
+        $('btnVozLogout').style.display = 'none';
+        return;
+      }
+      if (authToken) {
+        $('authLoggedOut').style.display = 'none';
+        $('authLoggedIn').style.display = 'flex';
+        $('authUserLabel').textContent = '✅ Conectado: ' + (authUser || 'Beta');
+        $('btnVozLogout').style.display = 'inline-block';
+      } else {
+        $('authLoggedOut').style.display = 'block';
+        $('authLoggedIn').style.display = 'none';
+      }
+    }
+
+    const _origFetch = window.fetch.bind(window);
+    window.fetch = async (url, opts = {}) => {
+      if (typeof url === 'string' && url.includes('/api/voz/session/') && authToken) {
+        opts = Object.assign({}, opts);
+        opts.headers = Object.assign({}, opts.headers || {}, { 'Authorization': 'Bearer ' + authToken });
+      }
+      const res = await _origFetch(url, opts);
+      if (res.status === 401 && typeof url === 'string' && url.includes('/api/voz/session/') && !IS_ADMIN) {
+        authToken = '';
+        localStorage.removeItem('sv_auth_token');
+        refreshAuthUI();
+      }
+      return res;
+    };
+
+    $('btnVozLogin').onclick = async () => {
+      $('authErr').textContent = '';
+      const username = $('inAuthUser').value.trim();
+      const password = $('inAuthPass').value;
+      const r = await _origFetch('/api/voz/auth/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password })
+      });
+      const d = await r.json();
+      if (!d.ok) { $('authErr').textContent = d.error || 'Error de acceso'; return; }
+      authToken = d.token;
+      authUser = d.username;
+      localStorage.setItem('sv_auth_token', authToken);
+      localStorage.setItem('sv_auth_user', authUser);
+      $('inAuthPass').value = '';
+      refreshAuthUI();
+    };
+    $('btnVozLogout').onclick = () => {
+      if (authToken) {
+        _origFetch('/api/voz/auth/logout', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: authToken })
+        }).catch(() => {});
+      }
+      authToken = '';
+      localStorage.removeItem('sv_auth_token');
+      refreshAuthUI();
+    };
+    refreshAuthUI();
     const qp = new URLSearchParams(location.search);
     let sid = null;
     let pollWorker = null;

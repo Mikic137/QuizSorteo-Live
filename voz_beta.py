@@ -1,19 +1,22 @@
 """StreamVoz Beta — Blueprint ligero Multi-Stream TTS en la nube (1 sola página /voz)."""
 import asyncio
 import hashlib
+import hmac
 import json
 import os
 import queue
 import re
 import secrets
+import sqlite3
 import threading
 import time
 import unicodedata
 import urllib.request
+from pathlib import Path
 
 import edge_tts
 import websockets
-from flask import Blueprint, Response, jsonify, redirect, render_template, request, send_file
+from flask import Blueprint, Response, jsonify, redirect, render_template, request, send_file, session
 
 try:
     from TikTokLive import TikTokLiveClient
@@ -23,6 +26,107 @@ except Exception:
     TIKTOK_OK = False
 
 bp = Blueprint("voz_beta", __name__)
+
+_VOZ_DB_PATH = Path(os.environ.get("QUIZ_DB_PATH", str(Path(__file__).parent / "quiz_sorteo.db")))
+_auth_lock = threading.Lock()
+_auth_fails = {}  # ip -> {"fails": int, "until": float}
+MAX_SESSIONS = max(1, int(os.environ.get("STREAMVOZ_MAX_SESSIONS", "15")))
+
+
+def _auth_conn():
+    c = sqlite3.connect(str(_VOZ_DB_PATH), timeout=15, check_same_thread=False)
+    c.row_factory = sqlite3.Row
+    c.execute("PRAGMA journal_mode=WAL;")
+    c.execute("PRAGMA synchronous=NORMAL;")
+    return c
+
+
+def _hash_pass(password):
+    salt = secrets.token_hex(16)
+    dk = hashlib.pbkdf2_hmac("sha256", str(password).encode("utf-8"), salt.encode("utf-8"), 100000).hex()
+    return f"{salt}:{dk}"
+
+
+def _verify_pass(password, stored):
+    try:
+        salt, dk_hex = str(stored).split(":", 1)
+        calc = hashlib.pbkdf2_hmac("sha256", str(password).encode("utf-8"), salt.encode("utf-8"), 100000).hex()
+        return hmac.compare_digest(calc, dk_hex)
+    except Exception:
+        return False
+
+
+def _init_auth_db():
+    with _auth_conn() as c:
+        c.execute(
+            """
+            CREATE TABLE IF NOT EXISTS voz_users (
+                username TEXT PRIMARY KEY,
+                pass_hash TEXT NOT NULL,
+                activo INTEGER NOT NULL DEFAULT 1,
+                allow_ia INTEGER NOT NULL DEFAULT 1,
+                created_at REAL NOT NULL
+            )
+            """
+        )
+        c.execute(
+            """
+            CREATE TABLE IF NOT EXISTS voz_tokens (
+                token TEXT PRIMARY KEY,
+                username TEXT NOT NULL,
+                created_at REAL NOT NULL
+            )
+            """
+        )
+        seed_raw = os.environ.get("STREAMVOZ_SEED_USERS", "").strip()
+        if seed_raw:
+            for pair in seed_raw.split(","):
+                if ":" not in pair:
+                    continue
+                u, p = pair.split(":", 1)
+                u = u.strip().lower()
+                if u and p:
+                    row = c.execute("SELECT 1 FROM voz_users WHERE username = ?", (u,)).fetchone()
+                    if not row:
+                        c.execute(
+                            "INSERT INTO voz_users (username, pass_hash, activo, allow_ia, created_at) VALUES (?, ?, 1, 1, ?)",
+                            (u, _hash_pass(p), time.time()),
+                        )
+
+
+_init_auth_db()
+
+
+def _extraer_token(d=None):
+    auth = request.headers.get("Authorization", "")
+    if auth.lower().startswith("bearer "):
+        return auth[7:].strip()
+    if isinstance(d, dict) and d.get("token"):
+        return str(d.get("token")).strip()
+    if request.args.get("token"):
+        return str(request.args.get("token")).strip()
+    return ""
+
+
+def _autenticar_voz(d=None):
+    if session.get("es_admin"):
+        return {"username": "__admin__", "allow_ia": True}
+    tok = _extraer_token(d)
+    if not tok:
+        return None
+    with _auth_conn() as c:
+        row = c.execute(
+            """
+            SELECT u.username, u.activo, u.allow_ia
+            FROM voz_tokens t
+            JOIN voz_users u ON u.username = t.username
+            WHERE t.token = ?
+            """,
+            (tok,),
+        ).fetchone()
+    if not row or not row["activo"]:
+        return None
+    return {"username": row["username"], "allow_ia": bool(row["allow_ia"])}
 
 _EMOJI_RE = re.compile(
     "["
@@ -390,6 +494,10 @@ class StreamSession:
                     voz = self.cfg.get("voz", "es-MX-JorgeNeural")
                     if voz not in VOCES:
                         voz = "es-MX-JorgeNeural"
+                if voz in FISH_VOICES and not self.cfg.get("allow_ia", True):
+                    voz = self.cfg.get("voz", "es-MX-JorgeNeural")
+                    if voz not in VOCES:
+                        voz = "es-MX-JorgeNeural"
                 mp3 = None
                 if voz in FISH_VOICES:
                     fcfg = FISH_VOICES[voz]
@@ -645,20 +753,152 @@ class StreamSession:
 @bp.route("/voz")
 @bp.route("/voz/<tester>")
 def voz_index(tester=None):
-    return render_template("voz.html", voces=VOCES, tester=tester or "default")
+    return render_template("voz.html", voces=VOCES, tester=tester or "default", es_admin=bool(session.get("es_admin")))
+
+
+@bp.route("/api/voz/auth/login", methods=["POST"])
+def api_voz_login():
+    ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "0.0.0.0").split(",")[0].strip()
+    ahora = time.time()
+    with _auth_lock:
+        reg = _auth_fails.get(ip)
+        if reg and reg["until"] > ahora:
+            rest = int((reg["until"] - ahora) / 60) + 1
+            return jsonify({"ok": False, "error": f"Demasiados intentos. Espera {rest} min."}), 429
+
+    d = request.get_json(silent=True) or {}
+    u = str(d.get("username") or "").strip().lower()
+    p = str(d.get("password") or "")
+    if not u or not p:
+        return jsonify({"ok": False, "error": "Ingresa usuario y contraseña."}), 400
+
+    with _auth_conn() as c:
+        row = c.execute("SELECT username, pass_hash, activo, allow_ia FROM voz_users WHERE username = ?", (u,)).fetchone()
+        if not row or not _verify_pass(p, row["pass_hash"]):
+            with _auth_lock:
+                reg = _auth_fails.setdefault(ip, {"fails": 0, "until": 0.0})
+                reg["fails"] += 1
+                if reg["fails"] >= 5:
+                    reg["until"] = ahora + 900
+                    reg["fails"] = 0
+            return jsonify({"ok": False, "error": "Usuario o contraseña incorrectos."}), 401
+        if not row["activo"]:
+            return jsonify({"ok": False, "error": "Cuenta desactivada por el administrador."}), 403
+        tok = secrets.token_hex(24)
+        c.execute("INSERT INTO voz_tokens (token, username, created_at) VALUES (?, ?, ?)", (tok, u, ahora))
+        with _auth_lock:
+            _auth_fails.pop(ip, None)
+    return jsonify({"ok": True, "token": tok, "username": row["username"], "allow_ia": bool(row["allow_ia"])})
+
+
+@bp.route("/api/voz/auth/logout", methods=["POST"])
+def api_voz_logout():
+    d = request.get_json(silent=True) or {}
+    tok = _extraer_token(d)
+    if tok:
+        with _auth_conn() as c:
+            c.execute("DELETE FROM voz_tokens WHERE token = ?", (tok,))
+    return jsonify({"ok": True})
+
+
+@bp.route("/api/voz/auth/me")
+def api_voz_me():
+    user = _autenticar_voz()
+    if not user:
+        return jsonify({"ok": False}), 401
+    return jsonify({"ok": True, "username": user["username"], "allow_ia": user["allow_ia"]})
+
+
+@bp.route("/api/voz/admin/users", methods=["GET", "POST"])
+def api_voz_admin_users():
+    if not session.get("es_admin"):
+        return jsonify({"ok": False, "error": "No autorizado"}), 403
+    if request.method == "GET":
+        with _auth_conn() as c:
+            rows = c.execute("SELECT username, activo, allow_ia, created_at FROM voz_users ORDER BY created_at DESC").fetchall()
+        return jsonify({"ok": True, "users": [dict(r) for r in rows]})
+
+    d = request.get_json(silent=True) or {}
+    u = re.sub(r"[^a-zA-Z0-9_.\-]", "", str(d.get("username") or "").strip()).lower()
+    p = str(d.get("password") or "").strip()
+    allow_ia = 1 if d.get("allow_ia", True) else 0
+    if len(u) < 3 or len(p) < 4:
+        return jsonify({"ok": False, "error": "Usuario (mín 3) y contraseña (mín 4) requeridos."}), 400
+    with _auth_conn() as c:
+        ex = c.execute("SELECT 1 FROM voz_users WHERE username = ?", (u,)).fetchone()
+        if ex:
+            c.execute("UPDATE voz_users SET pass_hash = ?, allow_ia = ?, activo = 1 WHERE username = ?", (_hash_pass(p), allow_ia, u))
+            c.execute("DELETE FROM voz_tokens WHERE username = ?", (u,))
+        else:
+            c.execute(
+                "INSERT INTO voz_users (username, pass_hash, activo, allow_ia, created_at) VALUES (?, ?, 1, ?, ?)",
+                (u, _hash_pass(p), allow_ia, time.time()),
+            )
+    return jsonify({"ok": True})
+
+
+@bp.route("/api/voz/admin/users/toggle", methods=["POST"])
+def api_voz_admin_toggle():
+    if not session.get("es_admin"):
+        return jsonify({"ok": False, "error": "No autorizado"}), 403
+    d = request.get_json(silent=True) or {}
+    u = str(d.get("username") or "").strip().lower()
+    activo = 1 if d.get("activo") else 0
+    with _auth_conn() as c:
+        c.execute("UPDATE voz_users SET activo = ? WHERE username = ?", (activo, u))
+        if not activo:
+            c.execute("DELETE FROM voz_tokens WHERE username = ?", (u,))
+    if not activo:
+        with _sess_lock:
+            for k in [k for k, s in _sesiones.items() if s.cfg.get("owner") == u]:
+                sess = _sesiones.pop(k, None)
+                if sess:
+                    sess.stop()
+    return jsonify({"ok": True})
+
+
+@bp.route("/api/voz/admin/users/delete", methods=["POST"])
+def api_voz_admin_delete():
+    if not session.get("es_admin"):
+        return jsonify({"ok": False, "error": "No autorizado"}), 403
+    d = request.get_json(silent=True) or {}
+    u = str(d.get("username") or "").strip().lower()
+    with _auth_conn() as c:
+        c.execute("DELETE FROM voz_tokens WHERE username = ?", (u,))
+        c.execute("DELETE FROM voz_users WHERE username = ?", (u,))
+    with _sess_lock:
+        for k in [k for k, s in _sesiones.items() if s.cfg.get("owner") == u]:
+            sess = _sesiones.pop(k, None)
+            if sess:
+                sess.stop()
+    return jsonify({"ok": True})
 
 
 @bp.route("/api/voz/session/start", methods=["POST"])
 def api_voz_start():
     d = request.get_json(silent=True) or {}
+    user = _autenticar_voz(d)
+    if not user:
+        return jsonify({"ok": False, "error": "🔐 Inicia sesión con tu usuario y contraseña."}), 401
     tt = str(d.get("tiktok") or "").strip().lstrip("@")
     kk = str(d.get("kick") or "").strip().lstrip("@")
     tw = str(d.get("twitch") or "").strip().lstrip("@")
     if not (tt or kk or tw):
         return jsonify({"ok": False, "error": "Escribe al menos un canal (TikTok, Kick o Twitch)."}), 400
 
+    with _sess_lock:
+        if user["username"] != "__admin__":
+            for k in [k for k, s in _sesiones.items() if s.cfg.get("owner") == user["username"]]:
+                old = _sesiones.pop(k, None)
+                if old:
+                    old.stop()
+        if len(_sesiones) >= MAX_SESSIONS:
+            return jsonify({"ok": False, "error": "Servidor lleno en este momento. Intenta en unos minutos."}), 429
+
     sid = secrets.token_hex(8)
     cfg = {
+        "owner": user["username"],
+        "allow_ia": user["allow_ia"],
         "tiktok": tt,
         "kick": kk,
         "twitch": tw,
@@ -684,6 +924,8 @@ def api_voz_start():
 @bp.route("/api/voz/session/stop", methods=["POST"])
 def api_voz_stop():
     d = request.get_json(silent=True) or {}
+    if not _autenticar_voz(d):
+        return jsonify({"ok": False, "error": "No autorizado"}), 401
     sid = str(d.get("sid") or "")
     with _sess_lock:
         sess = _sesiones.pop(sid, None)
@@ -695,6 +937,8 @@ def api_voz_stop():
 @bp.route("/api/voz/session/mute", methods=["POST"])
 def api_voz_mute():
     d = request.get_json(silent=True) or {}
+    if not _autenticar_voz(d):
+        return jsonify({"ok": False, "error": "No autorizado"}), 401
     sid = str(d.get("sid") or "")
     tok = str(d.get("token") or d.get("usuario") or "").strip()
     action = str(d.get("action") or "mute").strip().lower()
@@ -709,6 +953,8 @@ def api_voz_mute():
 @bp.route("/api/voz/session/filter", methods=["POST"])
 def api_voz_filter():
     d = request.get_json(silent=True) or {}
+    if not _autenticar_voz(d):
+        return jsonify({"ok": False, "error": "No autorizado"}), 401
     sid = str(d.get("sid") or "")
     with _sess_lock:
         sess = _sesiones.get(sid)
@@ -726,6 +972,8 @@ def api_voz_filter():
 @bp.route("/api/voz/session/vip", methods=["POST"])
 def api_voz_vip():
     d = request.get_json(silent=True) or {}
+    if not _autenticar_voz(d):
+        return jsonify({"ok": False, "error": "No autorizado"}), 401
     sid = str(d.get("sid") or "")
     tok = str(d.get("token") or d.get("usuario") or "").strip()
     action = str(d.get("action") or "add").strip().lower()
@@ -739,6 +987,8 @@ def api_voz_vip():
 
 @bp.route("/api/voz/session/events/<sid>")
 def api_voz_events(sid):
+    if not _autenticar_voz():
+        return jsonify({"ok": False, "error": "No autorizado"}), 401
     with _sess_lock:
         sess = _sesiones.get(sid)
     if not sess:
@@ -766,11 +1016,11 @@ def api_voz_audio(aid):
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "8")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "1.8"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "9")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "1.9"),
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "Cooldown global para !g/!b y corrección de pantalla negra al volver a la app.",
+            "Acceso protegido con usuario y contraseña.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })

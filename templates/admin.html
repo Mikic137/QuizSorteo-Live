@@ -410,6 +410,18 @@
             </div>
           </div>
         </div>
+
+        <div class="card" style="margin-top:14px;">
+          <h2>👥 Accesos / Usuarios StreamVoz (App y Web)</h2>
+          <p style="color:var(--mut);font-size:0.82rem;margin-top:0;">Solo quienes tengan usuario y contraseña creados aquí podrán iniciar sesión en StreamVoz.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+            <input type="text" id="inNewVozUser" placeholder="Usuario (ej: beta2)" style="flex:1;min-width:130px;">
+            <input type="password" id="inNewVozPass" placeholder="Contraseña (mín 4)" style="flex:1;min-width:130px;">
+            <label style="display:flex;align-items:center;gap:6px;margin:0;"><input type="checkbox" id="chkNewVozIa" checked> Permitir Voz IA</label>
+            <button type="button" class="btn btn-green" id="btnAddVozUser">➕ Crear / Actualizar</button>
+          </div>
+          <div id="vozUsersList" style="display:grid;gap:6px;font-size:0.84rem;"></div>
+        </div>
       </section>
     </main>
   </div>
@@ -991,6 +1003,76 @@
       }
       detenerVozUI();
     };
+
+    async function cargarVozUsers() {
+      const box = $('vozUsersList');
+      if (!box) return;
+      try {
+        const r = await fetch('/api/voz/admin/users');
+        const d = await r.json();
+        if (!d.ok) return;
+        box.innerHTML = '';
+        if (!d.users.length) {
+          box.innerHTML = '<div style="color:var(--mut);">Aún no has creado usuarios. Crea uno arriba para tus beta testers.</div>';
+          return;
+        }
+        d.users.forEach(u => {
+          const row = document.createElement('div');
+          row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);flex-wrap:wrap;';
+          const info = document.createElement('span');
+          info.textContent = (u.activo ? '🟢 ' : '🔴 ') + u.username + (u.allow_ia ? ' • 🥋 IA' : ' • Sin IA');
+          const btns = document.createElement('span');
+          btns.style.cssText = 'display:flex;gap:6px;';
+          const bTog = document.createElement('button');
+          bTog.type = 'button';
+          bTog.className = 'btn';
+          bTog.style.cssText = 'padding:4px 10px;font-size:0.78rem;';
+          bTog.textContent = u.activo ? 'Desactivar' : 'Activar';
+          bTog.onclick = async () => {
+            await fetch('/api/voz/admin/users/toggle', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ username: u.username, activo: !u.activo })
+            });
+            cargarVozUsers();
+          };
+          const bDel = document.createElement('button');
+          bDel.type = 'button';
+          bDel.className = 'btn btn-red';
+          bDel.style.cssText = 'padding:4px 10px;font-size:0.78rem;';
+          bDel.textContent = '🗑️';
+          bDel.onclick = async () => {
+            await fetch('/api/voz/admin/users/delete', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ username: u.username })
+            });
+            cargarVozUsers();
+          };
+          btns.appendChild(bTog);
+          btns.appendChild(bDel);
+          row.appendChild(info);
+          row.appendChild(btns);
+          box.appendChild(row);
+        });
+      } catch (e) {}
+    }
+
+    if ($('btnAddVozUser')) {
+      $('btnAddVozUser').onclick = async () => {
+        const username = $('inNewVozUser').value.trim();
+        const password = $('inNewVozPass').value;
+        const allow_ia = $('chkNewVozIa').checked;
+        const r = await fetch('/api/voz/admin/users', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password, allow_ia })
+        });
+        const d = await r.json();
+        if (!d.ok) { alert(d.error || 'Error'); return; }
+        $('inNewVozUser').value = '';
+        $('inNewVozPass').value = '';
+        cargarVozUsers();
+      };
+      cargarVozUsers();
+    }
   </script>
   {% endif %}
 </body>
