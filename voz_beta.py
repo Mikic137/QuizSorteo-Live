@@ -766,11 +766,11 @@ def api_voz_audio(aid):
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "5")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "1.5"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "6")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "1.6"),
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "Evita hilos de audio duplicados que causaban eco o doble voz.",
+            "Audio multimedia 44.1kHz (ALLOW_CAPTURE_BY_ALL) para mejor captura interna con audífonos.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
