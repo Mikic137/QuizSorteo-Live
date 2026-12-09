@@ -1040,3 +1040,53 @@ def api_voz_app_download():
             download_name="StreamVoz-Beta.apk",
         )
     return jsonify({"ok": False, "error": "APK no disponible aún en el servidor."}), 404
+
+
+_PRO_TUNNEL_SECRET = os.environ.get("PRO_TUNNEL_SECRET", "dygetto-pro-137")
+_pro_tunnel_cache = {"url": "", "ts": 0.0}
+
+
+@bp.route("/api/pro/tunnel", methods=["GET", "POST"])
+def api_pro_tunnel():
+    d = request.get_json(silent=True) or {}
+    sec = str(request.headers.get("X-Pro-Secret") or request.args.get("secret") or d.get("secret") or "").strip()
+    if not hmac.compare_digest(sec, _PRO_TUNNEL_SECRET):
+        return jsonify({"ok": False, "error": "No autorizado"}), 403
+    if request.method == "POST":
+        url = str(d.get("url") or "").strip().rstrip("/")
+        if not url.startswith("https://"):
+            return jsonify({"ok": False, "error": "URL inválida"}), 400
+        _pro_tunnel_cache["url"] = url
+        _pro_tunnel_cache["ts"] = time.time()
+        with _auth_conn() as c:
+            c.execute(
+                "CREATE TABLE IF NOT EXISTS pro_kv (k TEXT PRIMARY KEY, v TEXT NOT NULL, ts REAL NOT NULL)"
+            )
+            c.execute(
+                "INSERT OR REPLACE INTO pro_kv (k, v, ts) VALUES ('tunnel_url', ?, ?)",
+                (url, _pro_tunnel_cache["ts"]),
+            )
+        return jsonify({"ok": True, "url": url})
+
+    url = _pro_tunnel_cache["url"]
+    ts = _pro_tunnel_cache["ts"]
+    if not url:
+        try:
+            with _auth_conn() as c:
+                c.execute(
+                    "CREATE TABLE IF NOT EXISTS pro_kv (k TEXT PRIMARY KEY, v TEXT NOT NULL, ts REAL NOT NULL)"
+                )
+                row = c.execute("SELECT v, ts FROM pro_kv WHERE k = 'tunnel_url'").fetchone()
+                if row:
+                    url, ts = row["v"], row["ts"]
+                    _pro_tunnel_cache["url"] = url
+                    _pro_tunnel_cache["ts"] = ts
+        except Exception:
+            pass
+    return jsonify({
+        "ok": bool(url),
+        "url": url,
+        "chat_url": (url + "/chat") if url else "",
+        "prism_url": (url + "/prism") if url else "",
+        "ts": ts,
+    })
