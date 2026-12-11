@@ -1038,11 +1038,11 @@ def api_voz_audio(aid):
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "12")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "1.12"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "13")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "1.13"),
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "Mayor ganancia digital de voz (hasta 4.5x con limitador suave) para escucharse fuerte en el directo.",
+            "Ganancia de voz restaurada al nivel limpio sin saturación.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
