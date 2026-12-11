@@ -297,7 +297,7 @@ def _fish_audio_tts(texto, model_id, api_key):
     raise RuntimeError("Respuesta vacía de Fish Audio")
 
 
-async def _tts_bytes(texto, voz, pitch="+0Hz", rate="+0%", volume="+40%"):
+async def _tts_bytes(texto, voz, pitch="+0Hz", rate="+0%", volume="+90%"):
     comm = edge_tts.Communicate(texto, voz, pitch=pitch, rate=rate, volume=volume)
     chunks = []
     async for chunk in comm.stream():
@@ -351,28 +351,35 @@ class StreamSession:
         self.running = True
         self.last_ping = time.time()
         self.events = queue.Queue(maxsize=40)
-        self.tts_q = queue.Queue(maxsize=25)
+        self.tts_q = queue.PriorityQueue(maxsize=40)
+        self._tts_seq = 0
+        self._tts_seq_lock = threading.Lock()
+        self.recent_msgs = {}
         self.user_cd = {}
         self._ia_lock = threading.Lock()
         self.ia_global_cd = 0.0
         self.token_to_user = {}
         self.muted_users = set()
         self.vip_users = set()
+        self.only_users = set()
         self.blocked_words = []
         self._warned_no_fish_key = False
         self.actualizar_filtros(
             cfg.get("palabras_bloqueadas", ""),
             cfg.get("usuarios_silenciados", ""),
             cfg.get("usuarios_vip", ""),
+            cfg.get("solo_usuarios", ""),
         )
 
-    def actualizar_filtros(self, palabras_str=None, silenciados_str=None, vips_str=None):
+    def actualizar_filtros(self, palabras_str=None, silenciados_str=None, vips_str=None, solo_usuarios_str=None):
         if palabras_str is not None:
             self.blocked_words = [w.strip() for w in str(palabras_str).split(",") if w.strip()]
         if silenciados_str is not None:
             self.muted_users = {u.strip().lstrip("@").lower() for u in str(silenciados_str).split(",") if u.strip()}
         if vips_str is not None:
             self.vip_users = {u.strip().lstrip("@").lower() for u in str(vips_str).split(",") if u.strip()}
+        if solo_usuarios_str is not None:
+            self.only_users = {u.strip().lstrip("@").lower() for u in str(solo_usuarios_str).split(",") if u.strip()}
 
     def agregar_vip(self, usuario_o_token):
         key = str(usuario_o_token or "").strip().lstrip("@")
@@ -456,8 +463,12 @@ class StreamSession:
                 return
             self.user_cd[u_key] = ahora
         try:
+            with self._tts_seq_lock:
+                self._tts_seq += 1
+                seq = self._tts_seq
+            prio = 0 if tipo == "regalo" else 1
             if not self.tts_q.full():
-                self.tts_q.put_nowait((tipo, masked, tok, texto_hablar, texto_log_oculto, voz_override))
+                self.tts_q.put_nowait((prio, seq, (tipo, masked, tok, texto_hablar, texto_log_oculto, voz_override)))
         except Exception:
             pass
 
@@ -482,13 +493,11 @@ class StreamSession:
                 self.stop()
                 break
             try:
-                tipo, masked_u, uid_tok, texto_hablar, texto_log, voz_override = self.tts_q.get(timeout=1.5)
+                _, _, (tipo, masked_u, uid_tok, texto_hablar, texto_log, voz_override) = self.tts_q.get(timeout=1.5)
             except queue.Empty:
                 continue
             try:
-                if tipo == "regalo":
-                    voz = "fish:goku"
-                elif voz_override in FISH_VOICES:
+                if voz_override in FISH_VOICES:
                     voz = voz_override
                 else:
                     voz = self.cfg.get("voz", "es-MX-JorgeNeural")
@@ -578,6 +587,8 @@ class StreamSession:
         txt_raw = str(raw_txt or "").strip()
         u_key = str(u or "").strip().lstrip("@").lower()
         alt_key = str(nick_alt or "").strip().lstrip("@").lower()
+        if self.only_users and (u_key not in self.only_users) and not (alt_key and alt_key in self.only_users):
+            return
         es_vip_lista = (u_key in self.vip_users) or bool(alt_key and alt_key in self.vip_users)
         if self.cfg.get("solo_fans", False) and not (es_miembro or es_vip_lista):
             return
@@ -589,6 +600,16 @@ class StreamSession:
         txt = limpiar_texto(msg_sin_cmd if ia_voz else txt_raw)[:120]
         if not txt:
             return
+        dedup_key = (alt_key or u_key, txt.lower())
+        ahora_dedup = time.time()
+        with self._ia_lock:
+            prev_t = self.recent_msgs.get(dedup_key, 0.0)
+            if ahora_dedup - prev_t < 10.0:
+                return
+            self.recent_msgs[dedup_key] = ahora_dedup
+            if len(self.recent_msgs) > 200:
+                cutoff = ahora_dedup - 15.0
+                self.recent_msgs = {k: v for k, v in self.recent_msgs.items() if v >= cutoff}
         tag_ia = "🥋 " if ia_voz == "fish:goku" else ("🌸 " if ia_voz == "fish:bulma" else "")
         self.encolar_tts("comentario", u, self._frase_comentario(u, txt), f"{plat_icon} {tag_ia}{u}: {txt}", voz_override=ia_voz)
 
@@ -911,6 +932,7 @@ def api_voz_start():
         "palabras_bloqueadas": str(d.get("palabras_bloqueadas") or ""),
         "usuarios_silenciados": str(d.get("usuarios_silenciados") or ""),
         "usuarios_vip": str(d.get("usuarios_vip") or ""),
+        "solo_usuarios": str(d.get("solo_usuarios") or ""),
         "cooldown": max(0, min(60, int(d.get("cooldown", 5)))),
         "ia_cooldown": max(0, min(120, int(d.get("ia_cooldown", 20)))),
     }
@@ -964,7 +986,7 @@ def api_voz_filter():
         sess.cfg["solo_fans"] = bool(d.get("solo_fans"))
     if "solo_vips" in d:
         sess.cfg["solo_vips"] = bool(d.get("solo_vips"))
-    sess.actualizar_filtros(d.get("palabras_bloqueadas"), d.get("usuarios_silenciados"), d.get("usuarios_vip"))
+    sess.actualizar_filtros(d.get("palabras_bloqueadas"), d.get("usuarios_silenciados"), d.get("usuarios_vip"), d.get("solo_usuarios"))
     sess.push_event({"type": "log", "msg": "🛡️ Filtros y VIPs actualizados"})
     return jsonify({"ok": True})
 
@@ -1016,11 +1038,11 @@ def api_voz_audio(aid):
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "10")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "1.10"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "11")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "1.11"),
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "Tarjeta fija de aviso cuando hay una nueva versión disponible.",
+            "Sin comentarios repetidos, voz más clara y fuerte, regalos con voz normal y prioridad, y filtro por usuario específico.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
