@@ -415,9 +415,14 @@
           <h2>👥 Accesos / Usuarios StreamVoz (App y Web)</h2>
           <p style="color:var(--mut);font-size:0.82rem;margin-top:0;">Solo quienes tengan usuario y contraseña creados aquí podrán iniciar sesión en StreamVoz.</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-            <input type="text" id="inNewVozUser" placeholder="Usuario (ej: beta2)" style="flex:1;min-width:130px;">
-            <input type="password" id="inNewVozPass" placeholder="Contraseña (mín 4)" style="flex:1;min-width:130px;">
-            <label style="display:flex;align-items:center;gap:6px;margin:0;"><input type="checkbox" id="chkNewVozIa" checked> Permitir Voz IA</label>
+            <input type="text" id="inNewVozUser" placeholder="Usuario (ej: streamer1)" style="flex:1;min-width:120px;">
+            <input type="password" id="inNewVozPass" placeholder="Contraseña (mín 4)" style="flex:1;min-width:120px;">
+            <select id="selNewVozPlan" style="min-width:150px;">
+              <option value="free">🆓 F2P Gratis</option>
+              <option value="plus_30">⭐ Plus (30 días)</option>
+              <option value="plus_0">👑 Plus (Sin vencer)</option>
+            </select>
+            <input type="text" id="inNewVozNotas" placeholder="Nota / Pago (opcional)" style="flex:1;min-width:120px;">
             <button type="button" class="btn btn-green" id="btnAddVozUser">➕ Crear / Actualizar</button>
           </div>
           <div id="vozUsersList" style="display:grid;gap:6px;font-size:0.84rem;"></div>
@@ -1020,9 +1025,37 @@
           const row = document.createElement('div');
           row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);flex-wrap:wrap;';
           const info = document.createElement('span');
-          info.textContent = (u.activo ? '🟢 ' : '🔴 ') + u.username + (u.allow_ia ? ' • 🥋 IA' : ' • Sin IA');
+          const planTag = u.plan_efectivo === 'plus'
+            ? (u.days_left > 0 ? `⭐ PLUS (${u.days_left}d)` : '👑 PLUS')
+            : '🆓 FREE';
+          const notaTxt = u.notas ? ` — ${u.notas}` : '';
+          info.textContent = (u.activo ? '🟢 ' : '🔴 ') + u.username + ' • ' + planTag + notaTxt;
           const btns = document.createElement('span');
-          btns.style.cssText = 'display:flex;gap:6px;';
+          btns.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;';
+          const bPlus = document.createElement('button');
+          bPlus.type = 'button';
+          bPlus.className = 'btn btn-green';
+          bPlus.style.cssText = 'padding:4px 8px;font-size:0.75rem;';
+          bPlus.textContent = '+30d Plus';
+          bPlus.onclick = async () => {
+            await fetch('/api/voz/admin/users/plan', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ username: u.username, plan: 'plus', dias: 30 })
+            });
+            cargarVozUsers();
+          };
+          const bFree = document.createElement('button');
+          bFree.type = 'button';
+          bFree.className = 'btn';
+          bFree.style.cssText = 'padding:4px 8px;font-size:0.75rem;';
+          bFree.textContent = 'Free';
+          bFree.onclick = async () => {
+            await fetch('/api/voz/admin/users/plan', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ username: u.username, plan: 'free', dias: 0 })
+            });
+            cargarVozUsers();
+          };
           const bTog = document.createElement('button');
           bTog.type = 'button';
           bTog.className = 'btn';
@@ -1047,6 +1080,8 @@
             });
             cargarVozUsers();
           };
+          btns.appendChild(bPlus);
+          btns.appendChild(bFree);
           btns.appendChild(bTog);
           btns.appendChild(bDel);
           row.appendChild(info);
@@ -1060,15 +1095,19 @@
       $('btnAddVozUser').onclick = async () => {
         const username = $('inNewVozUser').value.trim();
         const password = $('inNewVozPass').value;
-        const allow_ia = $('chkNewVozIa').checked;
+        const sel = $('selNewVozPlan') ? $('selNewVozPlan').value : 'free';
+        const plan = sel.startsWith('plus') ? 'plus' : 'free';
+        const dias = sel === 'plus_30' ? 30 : 0;
+        const notas = $('inNewVozNotas') ? $('inNewVozNotas').value.trim() : '';
         const r = await fetch('/api/voz/admin/users', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username, password, allow_ia })
+          body: JSON.stringify({ username, password, plan, dias, notas })
         });
         const d = await r.json();
         if (!d.ok) { alert(d.error || 'Error'); return; }
         $('inNewVozUser').value = '';
         $('inNewVozPass').value = '';
+        if ($('inNewVozNotas')) $('inNewVozNotas').value = '';
         cargarVozUsers();
       };
       cargarVozUsers();

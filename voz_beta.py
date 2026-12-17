@@ -65,10 +65,20 @@ def _init_auth_db():
                 pass_hash TEXT NOT NULL,
                 activo INTEGER NOT NULL DEFAULT 1,
                 allow_ia INTEGER NOT NULL DEFAULT 1,
+                plan TEXT NOT NULL DEFAULT 'free',
+                expires_at REAL NOT NULL DEFAULT 0,
+                notas TEXT NOT NULL DEFAULT '',
                 created_at REAL NOT NULL
             )
             """
         )
+        cols = {r[1] for r in c.execute("PRAGMA table_info(voz_users)").fetchall()}
+        if "plan" not in cols:
+            c.execute("ALTER TABLE voz_users ADD COLUMN plan TEXT NOT NULL DEFAULT 'free'")
+        if "expires_at" not in cols:
+            c.execute("ALTER TABLE voz_users ADD COLUMN expires_at REAL NOT NULL DEFAULT 0")
+        if "notas" not in cols:
+            c.execute("ALTER TABLE voz_users ADD COLUMN notas TEXT NOT NULL DEFAULT ''")
         c.execute(
             """
             CREATE TABLE IF NOT EXISTS voz_tokens (
@@ -108,16 +118,29 @@ def _extraer_token(d=None):
     return ""
 
 
+def _plan_efectivo(plan_raw, expires_at):
+    p = str(plan_raw or "free").lower().strip()
+    try:
+        exp = float(expires_at or 0)
+    except (TypeError, ValueError):
+        exp = 0.0
+    ahora = time.time()
+    if p == "plus" and (exp <= 0 or exp > ahora):
+        days_left = -1 if exp <= 0 else max(1, int((exp - ahora + 86399) // 86400))
+        return "plus", exp, days_left
+    return "free", exp, 0
+
+
 def _autenticar_voz(d=None):
     if session.get("es_admin"):
-        return {"username": "__admin__", "allow_ia": True}
+        return {"username": "__admin__", "allow_ia": False, "plan": "plus", "expires_at": 0.0, "days_left": -1}
     tok = _extraer_token(d)
     if not tok:
         return None
     with _auth_conn() as c:
         row = c.execute(
             """
-            SELECT u.username, u.activo, u.allow_ia
+            SELECT u.username, u.activo, u.allow_ia, u.plan, u.expires_at
             FROM voz_tokens t
             JOIN voz_users u ON u.username = t.username
             WHERE t.token = ?
@@ -126,7 +149,14 @@ def _autenticar_voz(d=None):
         ).fetchone()
     if not row or not row["activo"]:
         return None
-    return {"username": row["username"], "allow_ia": bool(row["allow_ia"])}
+    plan_eff, exp, days_left = _plan_efectivo(row["plan"], row["expires_at"])
+    return {
+        "username": row["username"],
+        "allow_ia": False,
+        "plan": plan_eff,
+        "expires_at": exp,
+        "days_left": days_left,
+    }
 
 _EMOJI_RE = re.compile(
     "["
@@ -467,7 +497,7 @@ class StreamSession:
             with self._tts_seq_lock:
                 self._tts_seq += 1
                 seq = self._tts_seq
-            prio = 0 if tipo == "regalo" else 1
+            prio = 0 if (tipo == "regalo" and self.cfg.get("plan") == "plus") else 1
             if not self.tts_q.full():
                 self.tts_q.put_nowait((prio, seq, (tipo, masked, tok, texto_hablar, texto_log_oculto, voz_override)))
         except Exception:
@@ -857,7 +887,7 @@ def api_voz_login():
         return jsonify({"ok": False, "error": "Ingresa usuario y contraseña."}), 400
 
     with _auth_conn() as c:
-        row = c.execute("SELECT username, pass_hash, activo, allow_ia FROM voz_users WHERE username = ?", (u,)).fetchone()
+        row = c.execute("SELECT username, pass_hash, activo, allow_ia, plan, expires_at FROM voz_users WHERE username = ?", (u,)).fetchone()
         if not row or not _verify_pass(p, row["pass_hash"]):
             with _auth_lock:
                 reg = _auth_fails.setdefault(ip, {"fails": 0, "until": 0.0})
@@ -872,7 +902,16 @@ def api_voz_login():
         c.execute("INSERT INTO voz_tokens (token, username, created_at) VALUES (?, ?, ?)", (tok, u, ahora))
         with _auth_lock:
             _auth_fails.pop(ip, None)
-    return jsonify({"ok": True, "token": tok, "username": row["username"], "allow_ia": bool(row["allow_ia"])})
+    plan_eff, exp, days_left = _plan_efectivo(row["plan"], row["expires_at"])
+    return jsonify({
+        "ok": True,
+        "token": tok,
+        "username": row["username"],
+        "allow_ia": False,
+        "plan": plan_eff,
+        "expires_at": exp,
+        "days_left": days_left,
+    })
 
 
 @bp.route("/api/voz/auth/logout", methods=["POST"])
@@ -890,7 +929,14 @@ def api_voz_me():
     user = _autenticar_voz()
     if not user:
         return jsonify({"ok": False}), 401
-    return jsonify({"ok": True, "username": user["username"], "allow_ia": user["allow_ia"]})
+    return jsonify({
+        "ok": True,
+        "username": user["username"],
+        "allow_ia": False,
+        "plan": user["plan"],
+        "expires_at": user["expires_at"],
+        "days_left": user["days_left"],
+    })
 
 
 @bp.route("/api/voz/admin/users", methods=["GET", "POST"])
@@ -899,26 +945,69 @@ def api_voz_admin_users():
         return jsonify({"ok": False, "error": "No autorizado"}), 403
     if request.method == "GET":
         with _auth_conn() as c:
-            rows = c.execute("SELECT username, activo, allow_ia, created_at FROM voz_users ORDER BY created_at DESC").fetchall()
-        return jsonify({"ok": True, "users": [dict(r) for r in rows]})
+            rows = c.execute(
+                "SELECT username, activo, allow_ia, plan, expires_at, notas, created_at FROM voz_users ORDER BY created_at DESC"
+            ).fetchall()
+        out = []
+        for r in rows:
+            item = dict(r)
+            plan_eff, exp, days_left = _plan_efectivo(item.get("plan"), item.get("expires_at"))
+            item["plan_efectivo"] = plan_eff
+            item["days_left"] = days_left
+            out.append(item)
+        return jsonify({"ok": True, "users": out})
 
     d = request.get_json(silent=True) or {}
     u = re.sub(r"[^a-zA-Z0-9_.\-]", "", str(d.get("username") or "").strip()).lower()
     p = str(d.get("password") or "").strip()
-    allow_ia = 1 if d.get("allow_ia", True) else 0
+    plan_req = str(d.get("plan") or "free").lower().strip()
+    if plan_req not in ("free", "plus"):
+        plan_req = "free"
+    dias = int(d.get("dias") or 0)
+    exp = (time.time() + dias * 86400) if (plan_req == "plus" and dias > 0) else 0.0
+    notas = str(d.get("notas") or "").strip()[:120]
     if len(u) < 3 or len(p) < 4:
         return jsonify({"ok": False, "error": "Usuario (mín 3) y contraseña (mín 4) requeridos."}), 400
     with _auth_conn() as c:
         ex = c.execute("SELECT 1 FROM voz_users WHERE username = ?", (u,)).fetchone()
         if ex:
-            c.execute("UPDATE voz_users SET pass_hash = ?, allow_ia = ?, activo = 1 WHERE username = ?", (_hash_pass(p), allow_ia, u))
+            c.execute(
+                "UPDATE voz_users SET pass_hash = ?, allow_ia = 0, plan = ?, expires_at = ?, notas = ?, activo = 1 WHERE username = ?",
+                (_hash_pass(p), plan_req, exp, notas, u),
+            )
             c.execute("DELETE FROM voz_tokens WHERE username = ?", (u,))
         else:
             c.execute(
-                "INSERT INTO voz_users (username, pass_hash, activo, allow_ia, created_at) VALUES (?, ?, 1, ?, ?)",
-                (u, _hash_pass(p), allow_ia, time.time()),
+                "INSERT INTO voz_users (username, pass_hash, activo, allow_ia, plan, expires_at, notas, created_at) VALUES (?, ?, 1, 0, ?, ?, ?, ?)",
+                (u, _hash_pass(p), plan_req, exp, notas, time.time()),
             )
     return jsonify({"ok": True})
+
+
+@bp.route("/api/voz/admin/users/plan", methods=["POST"])
+def api_voz_admin_plan():
+    if not session.get("es_admin"):
+        return jsonify({"ok": False, "error": "No autorizado"}), 403
+    d = request.get_json(silent=True) or {}
+    u = str(d.get("username") or "").strip().lower()
+    plan = str(d.get("plan") or "free").lower().strip()
+    if plan not in ("free", "plus"):
+        plan = "free"
+    dias = int(d.get("dias") or 0)
+    with _auth_conn() as c:
+        row = c.execute("SELECT expires_at FROM voz_users WHERE username = ?", (u,)).fetchone()
+        if not row:
+            return jsonify({"ok": False, "error": "Usuario no encontrado"}), 404
+        ahora = time.time()
+        if plan == "free":
+            exp = 0.0
+        elif dias > 0:
+            base = max(ahora, float(row["expires_at"] or 0))
+            exp = base + dias * 86400
+        else:
+            exp = 0.0
+        c.execute("UPDATE voz_users SET plan = ?, expires_at = ? WHERE username = ?", (plan, exp, u))
+    return jsonify({"ok": True, "plan": plan, "expires_at": exp})
 
 
 @bp.route("/api/voz/admin/users/toggle", methods=["POST"])
@@ -965,10 +1054,10 @@ def api_voz_start():
     if not user:
         return jsonify({"ok": False, "error": "🔐 Inicia sesión con tu usuario y contraseña."}), 401
     tt = str(d.get("tiktok") or "").strip().lstrip("@")
-    kk = str(d.get("kick") or "").strip().lstrip("@")
-    tw = str(d.get("twitch") or "").strip().lstrip("@")
-    if not (tt or kk or tw):
-        return jsonify({"ok": False, "error": "Escribe al menos un canal (TikTok, Kick o Twitch)."}), 400
+    if not tt:
+        return jsonify({"ok": False, "error": "Escribe tu usuario de TikTok."}), 400
+    plan_activo = user.get("plan", "free")
+    es_plus = (plan_activo == "plus")
 
     with _sess_lock:
         if user["username"] != "__admin__":
@@ -982,23 +1071,24 @@ def api_voz_start():
     sid = secrets.token_hex(8)
     cfg = {
         "owner": user["username"],
-        "allow_ia": user["allow_ia"],
+        "plan": plan_activo,
+        "allow_ia": False,
         "tiktok": tt,
-        "kick": kk,
-        "twitch": tw,
+        "kick": "",
+        "twitch": "",
         "voz": str(d.get("voz") or "es-MX-JorgeNeural"),
         "leer_comentarios": bool(d.get("leer_comentarios", True)),
         "leer_regalos": bool(d.get("leer_regalos", True)),
         "alertas_visuales": bool(d.get("alertas_visuales", True)),
         "leer_nombre": bool(d.get("leer_nombre", True)),
-        "solo_fans": bool(d.get("solo_fans", False)),
-        "solo_vips": bool(d.get("solo_vips", False)),
+        "solo_fans": bool(d.get("solo_fans", False)) if es_plus else False,
+        "solo_vips": bool(d.get("solo_vips", False)) if es_plus else False,
         "palabras_bloqueadas": str(d.get("palabras_bloqueadas") or ""),
         "usuarios_silenciados": str(d.get("usuarios_silenciados") or ""),
-        "usuarios_vip": str(d.get("usuarios_vip") or ""),
-        "solo_usuarios": str(d.get("solo_usuarios") or ""),
+        "usuarios_vip": str(d.get("usuarios_vip") or "") if es_plus else "",
+        "solo_usuarios": str(d.get("solo_usuarios") or "") if es_plus else "",
         "cooldown": max(0, min(60, int(d.get("cooldown", 5)))),
-        "ia_cooldown": max(0, min(120, int(d.get("ia_cooldown", 20)))),
+        "ia_cooldown": 0,
     }
     sess = StreamSession(sid, cfg)
     with _sess_lock:
@@ -1046,11 +1136,17 @@ def api_voz_filter():
         sess = _sesiones.get(sid)
     if not sess:
         return jsonify({"ok": False, "error": "Sesión no activa"}), 404
-    if "solo_fans" in d:
-        sess.cfg["solo_fans"] = bool(d.get("solo_fans"))
-    if "solo_vips" in d:
-        sess.cfg["solo_vips"] = bool(d.get("solo_vips"))
-    sess.actualizar_filtros(d.get("palabras_bloqueadas"), d.get("usuarios_silenciados"), d.get("usuarios_vip"), d.get("solo_usuarios"))
+    es_plus = (sess.cfg.get("plan") == "plus")
+    if es_plus:
+        if "solo_fans" in d:
+            sess.cfg["solo_fans"] = bool(d.get("solo_fans"))
+        if "solo_vips" in d:
+            sess.cfg["solo_vips"] = bool(d.get("solo_vips"))
+        sess.actualizar_filtros(d.get("palabras_bloqueadas"), d.get("usuarios_silenciados"), d.get("usuarios_vip"), d.get("solo_usuarios"))
+    else:
+        sess.cfg["solo_fans"] = False
+        sess.cfg["solo_vips"] = False
+        sess.actualizar_filtros(d.get("palabras_bloqueadas"), d.get("usuarios_silenciados"), "", "")
     sess.push_event({"type": "log", "msg": "🛡️ Filtros y VIPs actualizados"})
     return jsonify({"ok": True})
 
