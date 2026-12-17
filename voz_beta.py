@@ -1198,11 +1198,11 @@ def api_voz_audio(aid):
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "19")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.3"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "20")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.4"),
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.3: Videos propios en alertas, estilos, colores y animaciones Plus + modal oscuro.",
+            "StreamVoz 2.4: Login obligatorio animado al iniciar la app con validación de cuenta Gratis/Plus.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
