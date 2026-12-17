@@ -20,7 +20,7 @@ from flask import Blueprint, Response, jsonify, redirect, render_template, reque
 
 try:
     from TikTokLive import TikTokLiveClient
-    from TikTokLive.events import CommentEvent, GiftEvent
+    from TikTokLive.events import CommentEvent, FollowEvent, GiftEvent, ShareEvent, SocialEvent
     TIKTOK_OK = True
 except Exception:
     TIKTOK_OK = False
@@ -355,6 +355,7 @@ class StreamSession:
         self._tts_seq = 0
         self._tts_seq_lock = threading.Lock()
         self.recent_msgs = {}
+        self.recent_alerts = {}
         self.user_cd = {}
         self._ia_lock = threading.Lock()
         self.ia_global_cd = 0.0
@@ -613,6 +614,38 @@ class StreamSession:
         tag_ia = "🥋 " if ia_voz == "fish:goku" else ("🌸 " if ia_voz == "fish:bulma" else "")
         self.encolar_tts("comentario", u, self._frase_comentario(u, txt), f"{plat_icon} {tag_ia}{u}: {txt}", voz_override=ia_voz)
 
+    def _emitir_alerta_visual(self, kind, usuario, detalle="", cant=1):
+        if not self.running or not self.cfg.get("alertas_visuales", True):
+            return
+        u_clean = limpiar_texto(usuario)[:30].strip() or "Espectador"
+        if es_groseria(u_clean) or contiene_palabra_bloqueada(u_clean, self.blocked_words):
+            return
+        ahora = time.time()
+        key = (kind, u_clean.lower())
+        if kind in ("follow", "share"):
+            if ahora - self.recent_alerts.get(key, 0.0) < 15.0:
+                return
+            self.recent_alerts[key] = ahora
+        if kind == "regalo":
+            titulo = "¡NUEVO REGALO!"
+            msg = f"{u_clean} envió {cant}x {detalle}" if detalle else f"¡Gracias {u_clean}!"
+            color = "#ffd45e"
+        elif kind == "share":
+            titulo = "¡GRACIAS POR COMPARTIR!"
+            msg = f"{u_clean} compartió el directo"
+            color = "#54dbed"
+        else:
+            titulo = "¡NUEVO SEGUIDOR!"
+            msg = f"¡{u_clean} te acaba de seguir!"
+            color = "#ffd500"
+        self.push_event({
+            "type": "alert",
+            "kind": kind,
+            "title": titulo,
+            "msg": msg,
+            "color": color,
+        })
+
     def _run_tiktok(self):
         user = self.cfg["tiktok"].lstrip("@").strip()
         self.push_event({"type": "log", "msg": f"🎵 Conectando a TikTok @{user}..."})
@@ -633,7 +666,7 @@ class StreamSession:
 
                     @client.on(GiftEvent)
                     async def _on_g(ev):
-                        if not self.running or not self.cfg.get("leer_regalos", True):
+                        if not self.running:
                             return
                         g = getattr(ev, "gift", None)
                         streakable = bool(getattr(g, "streakable", False))
@@ -643,8 +676,38 @@ class StreamSession:
                         u = getattr(ev.user, "nickname", None) or getattr(ev.user, "unique_id", "Alguien")
                         u_clean = limpiar_texto(u)[:30]
                         nom_g = limpiar_texto(getattr(g, "name", "regalo"))
+                        cant = max(1, int(getattr(ev, "repeat_count", 1) or 1))
                         if u_clean:
-                            self.encolar_tts("regalo", u_clean, f"Gracias por ese regalo, {u_clean}!", f"🎁 {u_clean} envió {nom_g}")
+                            self._emitir_alerta_visual("regalo", u_clean, nom_g, cant)
+                            if self.cfg.get("leer_regalos", True):
+                                self.encolar_tts("regalo", u_clean, f"Gracias por ese regalo, {u_clean}!", f"🎁 {u_clean} envió {nom_g}")
+
+                    @client.on(FollowEvent)
+                    async def _on_f(ev):
+                        u = getattr(ev.user, "nickname", None) or getattr(ev.user, "unique_id", "Alguien")
+                        self._emitir_alerta_visual("follow", u)
+
+                    @client.on(ShareEvent)
+                    async def _on_s(ev):
+                        u = getattr(ev.user, "nickname", None) or getattr(ev.user, "unique_id", "Alguien")
+                        self._emitir_alerta_visual("share", u)
+
+                    @client.on(SocialEvent)
+                    async def _on_soc(ev):
+                        action = getattr(ev, "action", 0)
+                        follow_type = getattr(ev, "follow_type", 0)
+                        key = ""
+                        try:
+                            c = getattr(ev, "common", None)
+                            if c and getattr(c, "display_text", None):
+                                key = (getattr(c.display_text, "key", "") or "").lower()
+                        except Exception:
+                            pass
+                        u = getattr(ev.user, "nickname", None) or getattr(ev.user, "unique_id", "Alguien")
+                        if action == 3 or follow_type > 0 or "follow" in key:
+                            self._emitir_alerta_visual("follow", u)
+                        elif action == 1 or "share" in key:
+                            self._emitir_alerta_visual("share", u)
 
                     async def _watch():
                         task = asyncio.create_task(client.connect())
@@ -926,6 +989,7 @@ def api_voz_start():
         "voz": str(d.get("voz") or "es-MX-JorgeNeural"),
         "leer_comentarios": bool(d.get("leer_comentarios", True)),
         "leer_regalos": bool(d.get("leer_regalos", True)),
+        "alertas_visuales": bool(d.get("alertas_visuales", True)),
         "leer_nombre": bool(d.get("leer_nombre", True)),
         "solo_fans": bool(d.get("solo_fans", False)),
         "solo_vips": bool(d.get("solo_vips", False)),
@@ -1038,11 +1102,11 @@ def api_voz_audio(aid):
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "13")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "1.13"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "14")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "1.14"),
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "Ganancia de voz restaurada al nivel limpio sin saturación.",
+            "Alertas flotantes con video y sonido para donaciones, seguidores y compartir.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
