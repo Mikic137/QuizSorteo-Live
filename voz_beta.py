@@ -1198,11 +1198,11 @@ def api_voz_audio(aid):
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "18")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.2"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "19")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.3"),
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.2: Nueva interfaz estilo shadcn/ui sin emojis, con iconos vectoriales SVG, ilustración personalizada y paleta Obsidian Violet-Cyan.",
+            "StreamVoz 2.3: Videos propios en alertas, estilos, colores y animaciones Plus + modal oscuro.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
