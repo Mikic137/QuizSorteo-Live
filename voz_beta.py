@@ -1198,11 +1198,11 @@ def api_voz_audio(aid):
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "16")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.0"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "17")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.1"),
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.0: Nueva interfaz pulida, plan Gratis (F2P) y StreamVoz Plus (100% enfocado en TikTok).",
+            "StreamVoz 2.1: Rediseño minimalista moderno con barra inferior de pestañas (Vivo, Audio, Filtros, Cuenta) y tarjeta degradada.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
