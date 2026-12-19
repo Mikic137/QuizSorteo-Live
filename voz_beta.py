@@ -164,15 +164,24 @@ def _buscar_audio_stream(query):
             "quiet": True,
             "no_warnings": True,
             "noplaylist": True,
-            "default_search": "ytsearch1",
+            "default_search": "ytsearch3",
             "socket_timeout": 8,
+            "extractor_args": {"youtube": {"hl": ["es"], "gl": ["MX"]}},
         }
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(f"ytsearch1:{q}", download=False)
-            if info and "entries" in info and info["entries"]:
-                info = info["entries"][0]
-            if info and info.get("url"):
-                return str(info["url"]), str(info.get("title") or q)[:80]
+            info = ydl.extract_info(f"ytsearch3:{q}", download=False)
+            entries = (info.get("entries") if isinstance(info, dict) else None) or []
+            if not entries and isinstance(info, dict) and info.get("url"):
+                entries = [info]
+            for item in entries:
+                if not isinstance(item, dict) or not item.get("url"):
+                    continue
+                dur = item.get("duration") or 0
+                if item.get("is_live") or (dur and (dur < 35 or dur > 600)):
+                    continue
+                return str(item["url"]), str(item.get("title") or q)[:80]
+            if entries and isinstance(entries[0], dict) and entries[0].get("url"):
+                return str(entries[0]["url"]), str(entries[0].get("title") or q)[:80]
     except Exception:
         pass
     try:
