@@ -1366,11 +1366,11 @@ def api_voz_audio(aid):
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "23")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.6.1"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "24")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.6.2"),
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.6.1: Corrección de voz doble y limpieza automática de sesiones.",
+            "StreamVoz 2.6.2: Compatibilidad con instalador MIUI/Xiaomi, corrección de voz doble y música (!play).",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
