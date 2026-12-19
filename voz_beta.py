@@ -1357,11 +1357,11 @@ def api_voz_audio(aid):
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "21")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.5"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "22")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.6"),
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.5: Música del chat (!play) con 10 canciones gratis de prueba e ilimitada en Plus.",
+            "StreamVoz 2.6: Reanudación automática de música (!play) y versión visible en la app.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
