@@ -137,6 +137,18 @@ def _plan_efectivo(plan_raw, expires_at):
 FREE_MUSIC_LIMIT = 10
 
 
+def _tiene_cuota_musica(username, es_plus):
+    if es_plus:
+        return True, 0, -1
+    u = str(username or "").strip().lower()
+    if not u:
+        return False, FREE_MUSIC_LIMIT, FREE_MUSIC_LIMIT
+    with _auth_conn() as c:
+        row = c.execute("SELECT music_used FROM voz_users WHERE username = ?", (u,)).fetchone()
+        used = int(row["music_used"]) if row else FREE_MUSIC_LIMIT
+        return used < FREE_MUSIC_LIMIT, used, FREE_MUSIC_LIMIT
+
+
 def _consumir_cuota_musica(username, es_plus):
     if es_plus:
         return True, 0, -1
@@ -164,9 +176,10 @@ def _buscar_audio_stream(query):
             "quiet": True,
             "no_warnings": True,
             "noplaylist": True,
+            "ignoreerrors": True,
             "default_search": "ytsearch3",
             "socket_timeout": 8,
-            "extractor_args": {"youtube": {"hl": ["es"], "gl": ["MX"]}},
+            "extractor_args": {"youtube": {"hl": ["es"], "gl": ["MX"], "player_client": ["android_vr", "tv", "web"]}},
         }
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             info = ydl.extract_info(f"ytsearch3:{q}", download=False)
@@ -180,8 +193,28 @@ def _buscar_audio_stream(query):
                 if item.get("is_live") or (dur and (dur < 35 or dur > 600)):
                     continue
                 return str(item["url"]), str(item.get("title") or q)[:80]
-            if entries and isinstance(entries[0], dict) and entries[0].get("url"):
-                return str(entries[0]["url"]), str(entries[0].get("title") or q)[:80]
+            for item in entries:
+                if isinstance(item, dict) and item.get("url"):
+                    return str(item["url"]), str(item.get("title") or q)[:80]
+    except Exception:
+        pass
+    try:
+        import yt_dlp
+        sc_opts = {
+            "format": "bestaudio/best",
+            "quiet": True,
+            "no_warnings": True,
+            "noplaylist": True,
+            "ignoreerrors": True,
+            "default_search": "scsearch3",
+            "socket_timeout": 8,
+        }
+        with yt_dlp.YoutubeDL(sc_opts) as ydl:
+            info = ydl.extract_info(f"scsearch3:{q}", download=False)
+            entries = (info.get("entries") if isinstance(info, dict) else None) or []
+            for item in entries:
+                if isinstance(item, dict) and item.get("url"):
+                    return str(item["url"]), str(item.get("title") or q)[:80]
     except Exception:
         pass
     try:
@@ -730,8 +763,8 @@ class StreamSession:
     def _resolver_musica(self, usuario, query):
         es_plus = (self.cfg.get("plan") == "plus")
         owner = self.cfg.get("username", "")
-        ok_quota, used, limit = _consumir_cuota_musica(owner, es_plus)
-        if not ok_quota:
+        hay_cuota, used, limit = _tiene_cuota_musica(owner, es_plus)
+        if not hay_cuota:
             self.push_event({"type": "music_quota", "music_used": used, "music_limit": limit})
             if not getattr(self, "_warned_music_limit", False):
                 self._warned_music_limit = True
@@ -739,7 +772,11 @@ class StreamSession:
             return
         stream_url, title = _buscar_audio_stream(query)
         if not stream_url:
-            self.push_event({"type": "log", "msg": f"🎵 No se encontró audio para: {query[:40]}"})
+            self.push_event({"type": "log", "msg": f"🎵 No se pudo obtener audio para: {query[:40]} (no gastó tu prueba)."})
+            return
+        ok_quota, used, limit = _consumir_cuota_musica(owner, es_plus)
+        if not ok_quota:
+            self.push_event({"type": "music_quota", "music_used": used, "music_limit": limit})
             return
         masked, _ = enmascarar_usuario(self.sid, usuario)
         self.push_event({"type": "music_quota", "music_used": used, "music_limit": limit})
