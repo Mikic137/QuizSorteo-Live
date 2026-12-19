@@ -1250,8 +1250,17 @@ def api_voz_start():
         "ia_cooldown": 0,
     }
     sess = StreamSession(sid, cfg)
+    prev_sessions = []
     with _sess_lock:
+        for old_sid, old_sess in list(_sesiones.items()):
+            if old_sess.cfg.get("username") == username:
+                prev_sessions.append(_sesiones.pop(old_sid))
         _sesiones[sid] = sess
+    for old_sess in prev_sessions:
+        try:
+            old_sess.stop()
+        except Exception:
+            pass
     sess.start()
     return jsonify({"ok": True, "sid": sid})
 
@@ -1357,11 +1366,11 @@ def api_voz_audio(aid):
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "22")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.6"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "23")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.6.1"),
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.6: Reanudación automática de música (!play) y versión visible en la app.",
+            "StreamVoz 2.6.1: Corrección de voz doble y limpieza automática de sesiones.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
