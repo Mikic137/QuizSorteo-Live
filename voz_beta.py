@@ -68,6 +68,7 @@ def _init_auth_db():
                 plan TEXT NOT NULL DEFAULT 'free',
                 expires_at REAL NOT NULL DEFAULT 0,
                 notas TEXT NOT NULL DEFAULT '',
+                music_used INTEGER NOT NULL DEFAULT 0,
                 created_at REAL NOT NULL
             )
             """
@@ -79,6 +80,8 @@ def _init_auth_db():
             c.execute("ALTER TABLE voz_users ADD COLUMN expires_at REAL NOT NULL DEFAULT 0")
         if "notas" not in cols:
             c.execute("ALTER TABLE voz_users ADD COLUMN notas TEXT NOT NULL DEFAULT ''")
+        if "music_used" not in cols:
+            c.execute("ALTER TABLE voz_users ADD COLUMN music_used INTEGER NOT NULL DEFAULT 0")
         c.execute(
             """
             CREATE TABLE IF NOT EXISTS voz_tokens (
@@ -131,16 +134,75 @@ def _plan_efectivo(plan_raw, expires_at):
     return "free", exp, 0
 
 
+FREE_MUSIC_LIMIT = 10
+
+
+def _consumir_cuota_musica(username, es_plus):
+    if es_plus:
+        return True, 0, -1
+    u = str(username or "").strip().lower()
+    if not u:
+        return False, FREE_MUSIC_LIMIT, FREE_MUSIC_LIMIT
+    with _auth_conn() as c:
+        cur = c.execute(
+            "UPDATE voz_users SET music_used = music_used + 1 WHERE username = ? AND music_used < ?",
+            (u, FREE_MUSIC_LIMIT),
+        )
+        row = c.execute("SELECT music_used FROM voz_users WHERE username = ?", (u,)).fetchone()
+        used = int(row["music_used"]) if row else FREE_MUSIC_LIMIT
+        return cur.rowcount > 0, used, FREE_MUSIC_LIMIT
+
+
+def _buscar_audio_stream(query):
+    q = str(query or "").strip()[:100]
+    if not q:
+        return "", ""
+    try:
+        import yt_dlp
+        ydl_opts = {
+            "format": "bestaudio[ext=m4a]/bestaudio/best",
+            "quiet": True,
+            "no_warnings": True,
+            "noplaylist": True,
+            "default_search": "ytsearch1",
+            "socket_timeout": 8,
+        }
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(f"ytsearch1:{q}", download=False)
+            if info and "entries" in info and info["entries"]:
+                info = info["entries"][0]
+            if info and info.get("url"):
+                return str(info["url"]), str(info.get("title") or q)[:80]
+    except Exception:
+        pass
+    try:
+        import urllib.parse
+        import urllib.request
+        api_u = "https://discoveryprovider.audius.co/v1/tracks/search?query=" + urllib.parse.quote(q)
+        req = urllib.request.Request(api_u, headers={"User-Agent": "StreamVoz/2.5"})
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            data = json.loads(resp.read().decode("utf-8", "replace"))
+            tracks = data.get("data") or []
+            if tracks:
+                tid = tracks[0].get("id")
+                title = str(tracks[0].get("title") or q)[:80]
+                if tid:
+                    return f"https://discoveryprovider.audius.co/v1/tracks/{tid}/stream", title
+    except Exception:
+        pass
+    return "", ""
+
+
 def _autenticar_voz(d=None):
     if session.get("es_admin"):
-        return {"username": "__admin__", "allow_ia": False, "plan": "plus", "expires_at": 0.0, "days_left": -1}
+        return {"username": "__admin__", "allow_ia": False, "plan": "plus", "expires_at": 0.0, "days_left": -1, "music_used": 0, "music_limit": -1}
     tok = _extraer_token(d)
     if not tok:
         return None
     with _auth_conn() as c:
         row = c.execute(
             """
-            SELECT u.username, u.activo, u.allow_ia, u.plan, u.expires_at
+            SELECT u.username, u.activo, u.allow_ia, u.plan, u.expires_at, u.music_used
             FROM voz_tokens t
             JOIN voz_users u ON u.username = t.username
             WHERE t.token = ?
@@ -150,12 +212,15 @@ def _autenticar_voz(d=None):
     if not row or not row["activo"]:
         return None
     plan_eff, exp, days_left = _plan_efectivo(row["plan"], row["expires_at"])
+    m_used = int(row["music_used"] or 0) if "music_used" in row.keys() else 0
     return {
         "username": row["username"],
         "allow_ia": False,
         "plan": plan_eff,
         "expires_at": exp,
         "days_left": days_left,
+        "music_used": m_used,
+        "music_limit": -1 if plan_eff == "plus" else FREE_MUSIC_LIMIT,
     }
 
 _EMOJI_RE = re.compile(
@@ -625,6 +690,15 @@ class StreamSession:
             return
         elif self.cfg.get("solo_vips", False) and not es_vip_lista:
             return
+        low_raw = txt_raw.lower()
+        if self.cfg.get("allow_music", True) and (low_raw.startswith("!play ") or low_raw.startswith("!cancion ")):
+            query = txt_raw.split(None, 1)[1].strip() if len(txt_raw.split(None, 1)) > 1 else ""
+            if query and not es_groseria(query) and not contiene_palabra_bloqueada(query, self.blocked_words):
+                ahora_m = time.time()
+                if ahora_m - getattr(self, "_music_cd", 0.0) >= 8.0:
+                    self._music_cd = ahora_m
+                    threading.Thread(target=self._resolver_musica, args=(u, query), daemon=True).start()
+            return
         ia_voz, msg_sin_cmd = _extraer_comando_ia(txt_raw)
         if ia_voz and not es_vip_lista:
             ia_voz = None
@@ -643,6 +717,32 @@ class StreamSession:
                 self.recent_msgs = {k: v for k, v in self.recent_msgs.items() if v >= cutoff}
         tag_ia = "🥋 " if ia_voz == "fish:goku" else ("🌸 " if ia_voz == "fish:bulma" else "")
         self.encolar_tts("comentario", u, self._frase_comentario(u, txt), f"{plat_icon} {tag_ia}{u}: {txt}", voz_override=ia_voz)
+
+    def _resolver_musica(self, usuario, query):
+        es_plus = (self.cfg.get("plan") == "plus")
+        owner = self.cfg.get("username", "")
+        ok_quota, used, limit = _consumir_cuota_musica(owner, es_plus)
+        if not ok_quota:
+            self.push_event({"type": "music_quota", "music_used": used, "music_limit": limit})
+            if not getattr(self, "_warned_music_limit", False):
+                self._warned_music_limit = True
+                self.push_event({"type": "log", "msg": "🔒 Límite de 10 canciones gratis alcanzado. Obtén StreamVoz Plus para música ilimitada."})
+            return
+        stream_url, title = _buscar_audio_stream(query)
+        if not stream_url:
+            self.push_event({"type": "log", "msg": f"🎵 No se encontró audio para: {query[:40]}"})
+            return
+        masked, _ = enmascarar_usuario(self.sid, usuario)
+        self.push_event({"type": "music_quota", "music_used": used, "music_limit": limit})
+        self.push_event({
+            "type": "music",
+            "url": stream_url,
+            "title": title,
+            "user": masked,
+            "music_used": used,
+            "music_limit": limit,
+        })
+        self.push_event({"type": "log", "msg": f"🎵 {masked} pidió: {title}"})
 
     def _emitir_alerta_visual(self, kind, usuario, detalle="", cant=1):
         if not self.running or not self.cfg.get("alertas_visuales", True):
@@ -887,7 +987,7 @@ def api_voz_login():
         return jsonify({"ok": False, "error": "Ingresa usuario y contraseña."}), 400
 
     with _auth_conn() as c:
-        row = c.execute("SELECT username, pass_hash, activo, allow_ia, plan, expires_at FROM voz_users WHERE username = ?", (u,)).fetchone()
+        row = c.execute("SELECT username, pass_hash, activo, allow_ia, plan, expires_at, music_used FROM voz_users WHERE username = ?", (u,)).fetchone()
         if not row or not _verify_pass(p, row["pass_hash"]):
             with _auth_lock:
                 reg = _auth_fails.setdefault(ip, {"fails": 0, "until": 0.0})
@@ -903,6 +1003,7 @@ def api_voz_login():
         with _auth_lock:
             _auth_fails.pop(ip, None)
     plan_eff, exp, days_left = _plan_efectivo(row["plan"], row["expires_at"])
+    m_used = int(row["music_used"] or 0) if "music_used" in row.keys() else 0
     return jsonify({
         "ok": True,
         "token": tok,
@@ -911,6 +1012,8 @@ def api_voz_login():
         "plan": plan_eff,
         "expires_at": exp,
         "days_left": days_left,
+        "music_used": m_used,
+        "music_limit": -1 if plan_eff == "plus" else FREE_MUSIC_LIMIT,
     })
 
 
@@ -936,6 +1039,8 @@ def api_voz_me():
         "plan": user["plan"],
         "expires_at": user["expires_at"],
         "days_left": user["days_left"],
+        "music_used": user.get("music_used", 0),
+        "music_limit": user.get("music_limit", FREE_MUSIC_LIMIT),
     })
 
 
@@ -1071,8 +1176,10 @@ def api_voz_start():
     sid = secrets.token_hex(8)
     cfg = {
         "owner": user["username"],
+        "username": user["username"],
         "plan": plan_activo,
         "allow_ia": False,
+        "allow_music": bool(d.get("allow_music", True)),
         "tiktok": tt,
         "kick": "",
         "twitch": "",
@@ -1198,11 +1305,11 @@ def api_voz_audio(aid):
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "20")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.4"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "21")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.5"),
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.4: Login obligatorio animado al iniciar la app con validación de cuenta Gratis/Plus.",
+            "StreamVoz 2.5: Música del chat (!play) con 10 canciones gratis de prueba e ilimitada en Plus.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
