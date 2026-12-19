@@ -897,7 +897,13 @@ class StreamSession:
                     loop.run_until_complete(_watch())
                 except Exception as e:
                     if self.running:
-                        self.push_event({"type": "log", "msg": f"🔄 TikTok reconectando ({type(e).__name__})..."})
+                        ename = type(e).__name__
+                        if "UserNotFound" in ename:
+                            self.push_event({"type": "log", "msg": f"❌ Usuario @{user} no encontrado en TikTok. Verifica tu @usuario exacto (sin espacios, tal como aparece debajo de tu foto)."})
+                        elif "Offline" in ename:
+                            self.push_event({"type": "log", "msg": f"⏳ @{user} aún no está en vivo en TikTok; reintentando..."})
+                        else:
+                            self.push_event({"type": "log", "msg": f"🔄 TikTok reconectando ({ename})..."})
                 if self.running:
                     time.sleep(4)
         finally:
