@@ -827,10 +827,17 @@ class StreamSession:
         self.push_event({"type": "log", "msg": f"🎵 Conectando a TikTok @{user}..."})
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
+        was_offline_logged = False
         try:
             while self.running:
                 try:
                     client = TikTokLiveClient(unique_id=f"@{user}")
+
+                    @client.on(ConnectEvent)
+                    async def _on_conn(ev):
+                        nonlocal was_offline_logged
+                        was_offline_logged = False
+                        self.push_event({"type": "log", "msg": f"🟢 Conectado al directo de TikTok @{user}"})
 
                     @client.on(CommentEvent)
                     async def _on_c(ev):
@@ -898,10 +905,15 @@ class StreamSession:
                 except Exception as e:
                     if self.running:
                         ename = type(e).__name__
-                        if "UserNotFound" in ename:
-                            self.push_event({"type": "log", "msg": f"❌ Usuario @{user} no encontrado en TikTok. Verifica tu @usuario exacto (sin espacios, tal como aparece debajo de tu foto)."})
-                        elif "Offline" in ename:
-                            self.push_event({"type": "log", "msg": f"⏳ @{user} aún no está en vivo en TikTok; reintentando..."})
+                        if "UserNotFound" in ename or "Offline" in ename or "NotLive" in ename:
+                            if not was_offline_logged:
+                                was_offline_logged = True
+                                self.push_event({"type": "log", "msg": f"⏳ Esperando a que @{user} inicie directo en TikTok..."})
+                            for _ in range(12):
+                                if not self.running:
+                                    break
+                                time.sleep(1)
+                            continue
                         else:
                             self.push_event({"type": "log", "msg": f"🔄 TikTok reconectando ({ename})..."})
                 if self.running:
@@ -1366,11 +1378,11 @@ def api_voz_audio(aid):
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "25")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.6.3"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "26")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.6.4"),
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.6.3: Nuevo ícono oficial de StreamVoz.",
+            "StreamVoz 2.6.4: Audio en videos Plus, opciones de sonido en alertas y espera silenciosa antes del directo.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
