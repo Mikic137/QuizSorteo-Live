@@ -1381,11 +1381,11 @@ def api_voz_audio(aid):
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "27")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.6.5"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "28")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.6.6"),
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.6.5: Duración exacta de videos en alertas, nueva pestaña Alertas, fix compartir/follow y tutorial inicial.",
+            "StreamVoz 2.6.6: Corrección de reproducción repetida en videos de alertas y ventana de Novedades.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
