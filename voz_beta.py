@@ -887,9 +887,12 @@ class StreamSession:
                         except Exception:
                             pass
                         u = getattr(ev.user, "nickname", None) or getattr(ev.user, "unique_id", "Alguien")
-                        if action == 3 or follow_type > 0 or "follow" in key:
+                        share_type = getattr(ev, "share_type", 0) or 0
+                        if "share" in key or "compart" in key or share_type > 0:
+                            self._emitir_alerta_visual("share", u)
+                        elif "follow" in key or "segu" in key or follow_type > 0 or action == 1:
                             self._emitir_alerta_visual("follow", u)
-                        elif action == 1 or "share" in key:
+                        elif action == 3:
                             self._emitir_alerta_visual("share", u)
 
                     async def _watch():
@@ -1378,11 +1381,11 @@ def api_voz_audio(aid):
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "26")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.6.4"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "27")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.6.5"),
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.6.4: Audio en videos Plus, opciones de sonido en alertas y espera silenciosa antes del directo.",
+            "StreamVoz 2.6.5: Duración exacta de videos en alertas, nueva pestaña Alertas, fix compartir/follow y tutorial inicial.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
