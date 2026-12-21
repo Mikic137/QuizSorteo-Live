@@ -758,6 +758,13 @@ class StreamSession:
                 cutoff = ahora_dedup - 15.0
                 self.recent_msgs = {k: v for k, v in self.recent_msgs.items() if v >= cutoff}
         tag_ia = "🥋 " if ia_voz == "fish:goku" else ("🌸 " if ia_voz == "fish:bulma" else "")
+        self.push_event({
+            "type": "chat",
+            "user": str(u or "Espectador")[:24],
+            "msg": txt,
+            "vip": bool(es_vip_lista),
+            "fan": bool(es_miembro),
+        })
         self.encolar_tts("comentario", u, self._frase_comentario(u, txt), f"{plat_icon} {tag_ia}{u}: {txt}", voz_override=ia_voz)
 
     def _resolver_musica(self, usuario, query):
@@ -1381,11 +1388,11 @@ def api_voz_audio(aid):
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "29")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.6.7"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "30")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.7.0"),
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.6.7: Se corrigió la visualización de los días de suscripción Plus (30 días).",
+            "StreamVoz 2.7.0: Nuevo Chat Flotante personalizable sobre el juego con modo mover y bloquear toques.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
