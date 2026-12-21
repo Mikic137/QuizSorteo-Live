@@ -212,60 +212,88 @@ def _buscar_audio_stream(query):
     q = str(query or "").strip()[:100]
     if not q:
         return "", ""
-    try:
-        import yt_dlp
-        ydl_opts = {
-            "format": "bestaudio[ext=m4a]/bestaudio/best",
-            "quiet": True,
-            "no_warnings": True,
-            "noplaylist": True,
-            "ignoreerrors": True,
-            "default_search": "ytsearch3",
-            "socket_timeout": 8,
-            "extractor_args": {"youtube": {"hl": ["es"], "gl": ["MX"], "player_client": ["android_vr", "tv", "web"]}},
-        }
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(f"ytsearch3:{q}", download=False)
-            entries = (info.get("entries") if isinstance(info, dict) else None) or []
-            if not entries and isinstance(info, dict) and info.get("url"):
-                entries = [info]
-            for item in entries:
-                if not isinstance(item, dict) or not item.get("url"):
-                    continue
-                dur = item.get("duration") or 0
-                if item.get("is_live") or (dur and (dur < 35 or dur > 600)):
-                    continue
-                tit = str(item.get("title") or q)[:80]
-                page_u = str(item.get("webpage_url") or item.get("url"))
-                cached_u = _cache_music_ytdlp(ydl_opts, page_u, tit)
-                return (cached_u or str(item["url"])), tit
-            for item in entries:
-                if isinstance(item, dict) and item.get("url"):
+    proxy_url = os.environ.get("YTDLP_PROXY", "").strip()
+
+    def _try_soundcloud():
+        try:
+            import yt_dlp
+            sc_opts = {
+                "format": "bestaudio[ext=mp3]/bestaudio[ext=m4a]/bestaudio/best",
+                "quiet": True,
+                "no_warnings": True,
+                "noplaylist": True,
+                "ignoreerrors": True,
+                "default_search": "scsearch3",
+                "socket_timeout": 8,
+            }
+            with yt_dlp.YoutubeDL(sc_opts) as ydl:
+                info = ydl.extract_info(f"scsearch3:{q}", download=False)
+                entries = (info.get("entries") if isinstance(info, dict) else None) or []
+                for item in entries:
+                    if not isinstance(item, dict) or not item.get("url"):
+                        continue
+                    dur = item.get("duration") or 0
+                    if dur and (dur < 30 or dur > 600):
+                        continue
+                    tit = str(item.get("title") or q)[:80]
+                    page_u = str(item.get("webpage_url") or item.get("url"))
+                    cached_u = _cache_music_ytdlp(sc_opts, page_u, tit)
+                    if cached_u:
+                        return cached_u, tit
+                    return str(item["url"]), tit
+        except Exception:
+            pass
+        return "", ""
+
+    def _try_youtube():
+        try:
+            import yt_dlp
+            ydl_opts = {
+                "format": "bestaudio[ext=m4a]/bestaudio/best",
+                "quiet": True,
+                "no_warnings": True,
+                "noplaylist": True,
+                "ignoreerrors": True,
+                "default_search": "ytsearch3",
+                "socket_timeout": 8,
+                "extractor_args": {"youtube": {"hl": ["es"], "gl": ["MX"], "player_client": ["android_vr", "tv", "web"]}},
+            }
+            if proxy_url:
+                ydl_opts["proxy"] = proxy_url
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                info = ydl.extract_info(f"ytsearch3:{q}", download=False)
+                entries = (info.get("entries") if isinstance(info, dict) else None) or []
+                if not entries and isinstance(info, dict) and info.get("url"):
+                    entries = [info]
+                for item in entries:
+                    if not isinstance(item, dict) or not item.get("url"):
+                        continue
+                    dur = item.get("duration") or 0
+                    if item.get("is_live") or (dur and (dur < 35 or dur > 600)):
+                        continue
                     tit = str(item.get("title") or q)[:80]
                     page_u = str(item.get("webpage_url") or item.get("url"))
                     cached_u = _cache_music_ytdlp(ydl_opts, page_u, tit)
-                    return (cached_u or str(item["url"])), tit
-    except Exception:
-        pass
-    try:
-        import yt_dlp
-        sc_opts = {
-            "format": "bestaudio/best",
-            "quiet": True,
-            "no_warnings": True,
-            "noplaylist": True,
-            "ignoreerrors": True,
-            "default_search": "scsearch3",
-            "socket_timeout": 8,
-        }
-        with yt_dlp.YoutubeDL(sc_opts) as ydl:
-            info = ydl.extract_info(f"scsearch3:{q}", download=False)
-            entries = (info.get("entries") if isinstance(info, dict) else None) or []
-            for item in entries:
-                if isinstance(item, dict) and item.get("url"):
-                    return str(item["url"]), str(item.get("title") or q)[:80]
-    except Exception:
-        pass
+                    if cached_u:
+                        return cached_u, tit
+        except Exception:
+            pass
+        return "", ""
+
+    if proxy_url:
+        u_yt, t_yt = _try_youtube()
+        if u_yt:
+            return u_yt, t_yt
+        u_sc, t_sc = _try_soundcloud()
+        if u_sc:
+            return u_sc, t_sc
+    else:
+        u_sc, t_sc = _try_soundcloud()
+        if u_sc:
+            return u_sc, t_sc
+        u_yt, t_yt = _try_youtube()
+        if u_yt:
+            return u_yt, t_yt
     try:
         import urllib.parse
         import urllib.request
@@ -1449,11 +1477,12 @@ def api_voz_music_stream(mid):
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "31")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.7.1"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "32")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.8.0"),
+        "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.7.1: Chat flotante estilo PC Bot con minimizar/cerrar/desbloquear y música completa sin cortes.",
+            "StreamVoz 2.8.0: Música con SoundCloud + soporte proxy, alertas redimensionables/movibles y actualizaciones sin interrumpir directos.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
