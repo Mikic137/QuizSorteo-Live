@@ -20,7 +20,7 @@ from flask import Blueprint, Response, jsonify, redirect, render_template, reque
 
 try:
     from TikTokLive import TikTokLiveClient
-    from TikTokLive.events import CommentEvent, FollowEvent, GiftEvent, ShareEvent, SocialEvent
+    from TikTokLive.events import CommentEvent, ConnectEvent, FollowEvent, GiftEvent, ShareEvent, SocialEvent
     TIKTOK_OK = True
 except Exception:
     TIKTOK_OK = False
