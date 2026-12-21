@@ -1510,7 +1510,7 @@ def api_voz_tts_test():
     if not texto:
         texto = "Hola, así suena mi voz en tu directo"
     voz = str(d.get("voz") or "es-MX-JorgeNeural").strip()
-    if voz not in VOCES_VALIDAS:
+    if voz not in VOCES:
         voz = "es-MX-JorgeNeural"
     try:
         loop = asyncio.new_event_loop()
@@ -1530,12 +1530,12 @@ def api_voz_tts_test():
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "35")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.2"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "36")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.3"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.2: Probador de voces del bot y música en mantenimiento temporal.",
+            "StreamVoz 2.9.3: Fix del probador de voz y ubicado justo debajo de la voz del asistente.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
