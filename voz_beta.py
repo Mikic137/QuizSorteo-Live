@@ -185,7 +185,12 @@ def _cache_music_ytdlp(ydl_opts_base, url_or_id, title_fallback):
         if matches and matches[0].stat().st_size > 8192:
             fpath = matches[0]
             ext = fpath.suffix.lower()
-            mime = "audio/mp4" if ext == ".m4a" else ("audio/webm" if ext == ".webm" else "audio/mpeg")
+            mime = (
+                "audio/mp4" if ext == ".m4a"
+                else ("audio/webm" if ext == ".webm"
+                else ("audio/ogg" if ext in (".ogg", ".opus")
+                else "audio/mpeg"))
+            )
             ahora = time.time()
             with _music_lock:
                 _music_files[mid] = (str(fpath), mime, ahora)
@@ -1473,16 +1478,32 @@ def api_voz_music_stream(mid):
     return send_file(fpath, mimetype=mime, conditional=True)
 
 
+@bp.route("/api/voz/music/test", methods=["POST"])
+def api_voz_music_test():
+    d = request.get_json(silent=True) or {}
+    user = _autenticar_voz(d)
+    if not user:
+        return jsonify({"ok": False, "error": "No autorizado"}), 401
+    query = str(d.get("query") or "").strip()[:100]
+    if not query:
+        return jsonify({"ok": False, "error": "Escribe el nombre de una canción."}), 400
+    url, title = _buscar_audio_stream(query)
+    if not url:
+        return jsonify({"ok": False, "error": f"No se encontró audio para: {query}"}), 404
+    fuente = "Servidor (caché)" if "/api/voz/music_stream/" in url else ("Audius" if "audius" in url else "Stream directo")
+    return jsonify({"ok": True, "url": url, "title": title, "fuente": fuente})
+
+
 @bp.route("/api/voz/app/version")
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "32")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.8.0"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "33")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.0"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.8.0: Música con SoundCloud + soporte proxy, alertas redimensionables/movibles y actualizaciones sin interrumpir directos.",
+            "StreamVoz 2.9.0: Panel para probar música, tamaño de letra en alertas y fix de posición al guardar alertas.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
