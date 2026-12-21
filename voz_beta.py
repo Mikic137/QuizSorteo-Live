@@ -820,13 +820,7 @@ class StreamSession:
         elif self.cfg.get("solo_vips", False) and not es_vip_lista:
             return
         low_raw = txt_raw.lower()
-        if self.cfg.get("allow_music", True) and (low_raw.startswith("!play ") or low_raw.startswith("!cancion ")):
-            query = txt_raw.split(None, 1)[1].strip() if len(txt_raw.split(None, 1)) > 1 else ""
-            if query and not es_groseria(query) and not contiene_palabra_bloqueada(query, self.blocked_words):
-                ahora_m = time.time()
-                if ahora_m - getattr(self, "_music_cd", 0.0) >= 8.0:
-                    self._music_cd = ahora_m
-                    threading.Thread(target=self._resolver_musica, args=(u, query), daemon=True).start()
+        if low_raw.startswith("!play ") or low_raw.startswith("!cancion "):
             return
         ia_voz, msg_sin_cmd = _extraer_comando_ia(txt_raw)
         if ia_voz and not es_vip_lista:
@@ -1506,16 +1500,42 @@ def api_voz_music_test():
     return jsonify({"ok": True, "url": url, "title": title, "fuente": fuente})
 
 
+@bp.route("/api/voz/tts/test", methods=["POST"])
+def api_voz_tts_test():
+    d = request.get_json(silent=True) or {}
+    user = _autenticar_voz(d)
+    if not user:
+        return jsonify({"ok": False, "error": "No autorizado"}), 401
+    texto = limpiar_texto(str(d.get("texto") or "Hola, así suena mi voz en tu directo"))[:120]
+    if not texto:
+        texto = "Hola, así suena mi voz en tu directo"
+    voz = str(d.get("voz") or "es-MX-JorgeNeural").strip()
+    if voz not in VOCES_VALIDAS:
+        voz = "es-MX-JorgeNeural"
+    try:
+        loop = asyncio.new_event_loop()
+        try:
+            mp3 = loop.run_until_complete(_tts_bytes(texto, voz))
+        finally:
+            loop.close()
+        if not mp3 or len(mp3) < 100:
+            return jsonify({"ok": False, "error": "No se pudo generar el audio."}), 500
+        aid = guardar_audio(mp3)
+        return jsonify({"ok": True, "url": f"/api/voz/audio/{aid}.mp3"})
+    except Exception as ex:
+        return jsonify({"ok": False, "error": str(ex)}), 500
+
+
 @bp.route("/api/voz/app/version")
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "34")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.1"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "35")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.2"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.1: Fix de SoundCloud m3u8 en música y reporte de versión en panel Admin.",
+            "StreamVoz 2.9.2: Probador de voces del bot y música en mantenimiento temporal.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
