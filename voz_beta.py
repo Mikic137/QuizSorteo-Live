@@ -69,6 +69,7 @@ def _init_auth_db():
                 expires_at REAL NOT NULL DEFAULT 0,
                 notas TEXT NOT NULL DEFAULT '',
                 music_used INTEGER NOT NULL DEFAULT 0,
+                app_version TEXT NOT NULL DEFAULT '',
                 created_at REAL NOT NULL
             )
             """
@@ -82,6 +83,8 @@ def _init_auth_db():
             c.execute("ALTER TABLE voz_users ADD COLUMN notas TEXT NOT NULL DEFAULT ''")
         if "music_used" not in cols:
             c.execute("ALTER TABLE voz_users ADD COLUMN music_used INTEGER NOT NULL DEFAULT 0")
+        if "app_version" not in cols:
+            c.execute("ALTER TABLE voz_users ADD COLUMN app_version TEXT NOT NULL DEFAULT ''")
         c.execute(
             """
             CREATE TABLE IF NOT EXISTS voz_tokens (
@@ -245,7 +248,9 @@ def _buscar_audio_stream(query):
                     cached_u = _cache_music_ytdlp(sc_opts, page_u, tit)
                     if cached_u:
                         return cached_u, tit
-                    return str(item["url"]), tit
+                    raw_u = str(item.get("url") or "")
+                    if raw_u and ".m3u8" not in raw_u and "playlist" not in raw_u:
+                        return raw_u, tit
         except Exception:
             pass
         return "", ""
@@ -1188,6 +1193,13 @@ def api_voz_me():
     user = _autenticar_voz()
     if not user:
         return jsonify({"ok": False}), 401
+    ver = str(request.headers.get("X-App-Version") or request.args.get("v") or "").strip()[:30]
+    if ver and user.get("username") != "__admin__":
+        try:
+            with _auth_conn() as c:
+                c.execute("UPDATE voz_users SET app_version = ? WHERE username = ?", (ver, user["username"]))
+        except Exception:
+            pass
     return jsonify({
         "ok": True,
         "username": user["username"],
@@ -1207,7 +1219,7 @@ def api_voz_admin_users():
     if request.method == "GET":
         with _auth_conn() as c:
             rows = c.execute(
-                "SELECT username, activo, allow_ia, plan, expires_at, notas, created_at FROM voz_users ORDER BY created_at DESC"
+                "SELECT username, activo, allow_ia, plan, expires_at, notas, app_version, created_at FROM voz_users ORDER BY created_at DESC"
             ).fetchall()
         out = []
         for r in rows:
@@ -1498,12 +1510,12 @@ def api_voz_music_test():
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "33")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.0"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "34")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.1"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.0: Panel para probar música, tamaño de letra en alertas y fix de posición al guardar alertas.",
+            "StreamVoz 2.9.1: Fix de SoundCloud m3u8 en música y reporte de versión en panel Admin.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })

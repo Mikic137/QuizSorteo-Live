@@ -231,12 +231,13 @@
               <th>Usuario</th>
               <th>Estado</th>
               <th>Plan / Vigencia</th>
+              <th>Versión App</th>
               <th>Nota / Pago</th>
               <th>Acciones</th>
             </tr>
           </thead>
           <tbody id="vozUsersBody">
-            <tr><td colspan="5" style="color:var(--muted);text-align:center;padding:24px;">Cargando usuarios...</td></tr>
+            <tr><td colspan="6" style="color:var(--muted);text-align:center;padding:24px;">Cargando usuarios...</td></tr>
           </tbody>
         </table>
       </div>
@@ -317,6 +318,11 @@
           : 'Gratis (F2P)';
         tdPlan.appendChild(plBadge);
 
+        const tdVer = document.createElement('td');
+        tdVer.style.fontSize = '12px';
+        tdVer.style.color = u.app_version ? '#38BDF8' : 'var(--muted)';
+        tdVer.textContent = u.app_version ? ('v' + u.app_version) : '—';
+
         const tdNotes = document.createElement('td');
         tdNotes.style.color = 'var(--muted)';
         tdNotes.textContent = u.notas || '—';
@@ -379,6 +385,7 @@
         tr.appendChild(tdUser);
         tr.appendChild(tdStatus);
         tr.appendChild(tdPlan);
+        tr.appendChild(tdVer);
         tr.appendChild(tdNotes);
         tr.appendChild(tdAct);
         body.appendChild(tr);
