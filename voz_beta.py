@@ -165,6 +165,49 @@ def _consumir_cuota_musica(username, es_plus):
         return cur.rowcount > 0, used, FREE_MUSIC_LIMIT
 
 
+_music_lock = threading.Lock()
+_music_files = {}  # mid -> (path, mime, ts)
+
+
+def _cache_music_ytdlp(ydl_opts_base, url_or_id, title_fallback):
+    try:
+        import tempfile
+        import yt_dlp
+        mid = uuid.uuid4().hex[:14]
+        out_dir = Path(tempfile.gettempdir()) / "sv_music"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out_tmpl = str(out_dir / f"{mid}.%(ext)s")
+        dl_opts = dict(ydl_opts_base)
+        dl_opts["outtmpl"] = out_tmpl
+        with yt_dlp.YoutubeDL(dl_opts) as ydl_dl:
+            ydl_dl.download([url_or_id])
+        matches = list(out_dir.glob(f"{mid}.*"))
+        if matches and matches[0].stat().st_size > 8192:
+            fpath = matches[0]
+            ext = fpath.suffix.lower()
+            mime = "audio/mp4" if ext == ".m4a" else ("audio/webm" if ext == ".webm" else "audio/mpeg")
+            ahora = time.time()
+            with _music_lock:
+                _music_files[mid] = (str(fpath), mime, ahora)
+                for k in [k for k, (_, _, ts) in _music_files.items() if ahora - ts > 900]:
+                    old_p, _, _ = _music_files.pop(k)
+                    try:
+                        Path(old_p).unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                while len(_music_files) > 10:
+                    oldest_k = min(_music_files.items(), key=lambda x: x[1][2])[0]
+                    old_p, _, _ = _music_files.pop(oldest_k)
+                    try:
+                        Path(old_p).unlink(missing_ok=True)
+                    except OSError:
+                        pass
+            return f"/api/voz/music_stream/{mid}"
+    except Exception:
+        pass
+    return ""
+
+
 def _buscar_audio_stream(query):
     q = str(query or "").strip()[:100]
     if not q:
@@ -192,10 +235,16 @@ def _buscar_audio_stream(query):
                 dur = item.get("duration") or 0
                 if item.get("is_live") or (dur and (dur < 35 or dur > 600)):
                     continue
-                return str(item["url"]), str(item.get("title") or q)[:80]
+                tit = str(item.get("title") or q)[:80]
+                page_u = str(item.get("webpage_url") or item.get("url"))
+                cached_u = _cache_music_ytdlp(ydl_opts, page_u, tit)
+                return (cached_u or str(item["url"])), tit
             for item in entries:
                 if isinstance(item, dict) and item.get("url"):
-                    return str(item["url"]), str(item.get("title") or q)[:80]
+                    tit = str(item.get("title") or q)[:80]
+                    page_u = str(item.get("webpage_url") or item.get("url"))
+                    cached_u = _cache_music_ytdlp(ydl_opts, page_u, tit)
+                    return (cached_u or str(item["url"])), tit
     except Exception:
         pass
     try:
@@ -1384,15 +1433,27 @@ def api_voz_audio(aid):
     return Response(item[0], mimetype="audio/mpeg")
 
 
+@bp.route("/api/voz/music_stream/<mid>")
+def api_voz_music_stream(mid):
+    with _music_lock:
+        item = _music_files.get(mid)
+    if not item:
+        return ("", 404)
+    fpath, mime, _ = item
+    if not Path(fpath).is_file():
+        return ("", 404)
+    return send_file(fpath, mimetype=mime, conditional=True)
+
+
 @bp.route("/api/voz/app/version")
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "30")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.7.0"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "31")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.7.1"),
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.7.0: Nuevo Chat Flotante personalizable sobre el juego con modo mover y bloquear toques.",
+            "StreamVoz 2.7.1: Chat flotante estilo PC Bot con minimizar/cerrar/desbloquear y música completa sin cortes.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
