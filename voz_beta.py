@@ -347,7 +347,7 @@ def _autenticar_voz(d=None):
     m_used = int(row["music_used"] or 0) if "music_used" in row.keys() else 0
     return {
         "username": row["username"],
-        "allow_ia": False,
+        "allow_ia": (str(row["username"]).strip().lower() == "tioguz"),
         "plan": plan_eff,
         "expires_at": exp,
         "days_left": days_left,
@@ -826,8 +826,9 @@ class StreamSession:
         if low_raw.startswith("!play ") or low_raw.startswith("!cancion "):
             return
         ia_voz, msg_sin_cmd = _extraer_comando_ia(txt_raw)
-        if ia_voz and not es_vip_lista:
-            ia_voz = None
+        if ia_voz:
+            if not self.cfg.get("allow_ia", False) or ia_voz != "fish:bulma":
+                ia_voz = None
         txt = limpiar_texto(msg_sin_cmd if ia_voz else txt_raw)[:120]
         if not txt:
             return
@@ -1166,7 +1167,7 @@ def api_voz_login():
         "ok": True,
         "token": tok,
         "username": row["username"],
-        "allow_ia": False,
+        "allow_ia": (str(row["username"]).strip().lower() == "tioguz"),
         "plan": plan_eff,
         "expires_at": exp,
         "days_left": days_left,
@@ -1279,7 +1280,7 @@ def api_voz_me():
     return jsonify({
         "ok": True,
         "username": user["username"],
-        "allow_ia": False,
+        "allow_ia": (str(user["username"]).strip().lower() == "tioguz"),
         "plan": user["plan"],
         "expires_at": user["expires_at"],
         "days_left": user["days_left"],
@@ -1418,11 +1419,12 @@ def api_voz_start():
             return jsonify({"ok": False, "error": "Servidor lleno en este momento. Intenta en unos minutos."}), 429
 
     sid = secrets.token_hex(8)
+    es_tioguz = (str(user["username"]).strip().lower() == "tioguz")
     cfg = {
         "owner": user["username"],
         "username": user["username"],
         "plan": plan_activo,
-        "allow_ia": False,
+        "allow_ia": es_tioguz,
         "allow_music": bool(d.get("allow_music", True)),
         "tiktok": tt,
         "kick": "",
@@ -1439,7 +1441,7 @@ def api_voz_start():
         "usuarios_vip": str(d.get("usuarios_vip") or "") if es_plus else "",
         "solo_usuarios": str(d.get("solo_usuarios") or "") if es_plus else "",
         "cooldown": max(0, min(60, int(d.get("cooldown", 5)))),
-        "ia_cooldown": 0,
+        "ia_cooldown": max(20, min(120, int(d.get("ia_cooldown") or 20))) if es_tioguz else 0,
     }
     sess = StreamSession(sid, cfg)
     prev_sessions = []
