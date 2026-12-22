@@ -1699,12 +1699,12 @@ def api_voz_gifts_catalog():
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "47")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.14"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "48")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.15"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.14: Combo real 1 por 1 al donar regalos y catálogo visual de regalos de TikTok.",
+            "StreamVoz 2.9.15: Catálogo instantáneo de regalos TikTok y botón 🌪️ Combo para probar cada regalo específico.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
