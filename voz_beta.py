@@ -70,6 +70,7 @@ def _init_auth_db():
                 notas TEXT NOT NULL DEFAULT '',
                 music_used INTEGER NOT NULL DEFAULT 0,
                 app_version TEXT NOT NULL DEFAULT '',
+                recovery_hash TEXT NOT NULL DEFAULT '',
                 created_at REAL NOT NULL
             )
             """
@@ -85,6 +86,8 @@ def _init_auth_db():
             c.execute("ALTER TABLE voz_users ADD COLUMN music_used INTEGER NOT NULL DEFAULT 0")
         if "app_version" not in cols:
             c.execute("ALTER TABLE voz_users ADD COLUMN app_version TEXT NOT NULL DEFAULT ''")
+        if "recovery_hash" not in cols:
+            c.execute("ALTER TABLE voz_users ADD COLUMN recovery_hash TEXT NOT NULL DEFAULT ''")
         c.execute(
             """
             CREATE TABLE IF NOT EXISTS voz_tokens (
@@ -1132,8 +1135,8 @@ def api_voz_login():
     with _auth_lock:
         reg = _auth_fails.get(ip)
         if reg and reg["until"] > ahora:
-            rest = int((reg["until"] - ahora) / 60) + 1
-            return jsonify({"ok": False, "error": f"Demasiados intentos. Espera {rest} min."}), 429
+            rest_seg = max(1, int(reg["until"] - ahora))
+            return jsonify({"ok": False, "error": f"Demasiados intentos. Espera {rest_seg}s."}), 429
 
     d = request.get_json(silent=True) or {}
     u = str(d.get("username") or "").strip().lower()
@@ -1148,7 +1151,7 @@ def api_voz_login():
                 reg = _auth_fails.setdefault(ip, {"fails": 0, "until": 0.0})
                 reg["fails"] += 1
                 if reg["fails"] >= 5:
-                    reg["until"] = ahora + 900
+                    reg["until"] = ahora + 60
                     reg["fails"] = 0
             return jsonify({"ok": False, "error": "Usuario o contraseña incorrectos."}), 401
         if not row["activo"]:
@@ -1180,6 +1183,64 @@ def api_voz_logout():
         with _auth_conn() as c:
             c.execute("DELETE FROM voz_tokens WHERE token = ?", (tok,))
     return jsonify({"ok": True})
+
+
+@bp.route("/api/voz/auth/change-password", methods=["POST"])
+def api_voz_change_password():
+    user = _autenticar_voz()
+    if not user:
+        return jsonify({"ok": False, "error": "Inicia sesión primero."}), 401
+    d = request.get_json(silent=True) or {}
+    cur_p = str(d.get("current_password") or "")
+    new_p = str(d.get("new_password") or "")
+    if len(new_p) < 4:
+        return jsonify({"ok": False, "error": "La nueva contraseña debe tener al menos 4 caracteres."}), 400
+    with _auth_conn() as c:
+        row = c.execute("SELECT pass_hash FROM voz_users WHERE username = ?", (user["username"],)).fetchone()
+        if not row or not _verify_pass(cur_p, row["pass_hash"]):
+            return jsonify({"ok": False, "error": "La contraseña actual es incorrecta."}), 401
+        c.execute("UPDATE voz_users SET pass_hash = ? WHERE username = ?", (_hash_pass(new_p), user["username"]))
+    return jsonify({"ok": True, "message": "Contraseña actualizada correctamente."})
+
+
+@bp.route("/api/voz/auth/set-recovery", methods=["POST"])
+def api_voz_set_recovery():
+    user = _autenticar_voz()
+    if not user:
+        return jsonify({"ok": False, "error": "Inicia sesión primero."}), 401
+    d = request.get_json(silent=True) or {}
+    code = str(d.get("recovery_code") or "").strip().lower()
+    if len(code) < 4:
+        return jsonify({"ok": False, "error": "El código o palabra de recuperación debe tener al menos 4 caracteres."}), 400
+    with _auth_conn() as c:
+        c.execute("UPDATE voz_users SET recovery_hash = ? WHERE username = ?", (_hash_pass(code), user["username"]))
+    return jsonify({"ok": True, "message": "Código de recuperación guardado."})
+
+
+@bp.route("/api/voz/auth/recover", methods=["POST"])
+def api_voz_recover():
+    ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "0.0.0.0").split(",")[0].strip()
+    d = request.get_json(silent=True) or {}
+    u = str(d.get("username") or "").strip().lower()
+    code = str(d.get("recovery_code") or "").strip().lower()
+    new_p = str(d.get("new_password") or "")
+    if not u or not code or len(new_p) < 4:
+        return jsonify({"ok": False, "error": "Completa usuario, código de recuperación y nueva contraseña (mín. 4 caracteres)."}), 400
+    with _auth_conn() as c:
+        row = c.execute("SELECT username, recovery_hash, activo FROM voz_users WHERE username = ?", (u,)).fetchone()
+        if not row:
+            return jsonify({"ok": False, "error": "Usuario no encontrado."}), 404
+        if not row["activo"]:
+            return jsonify({"ok": False, "error": "Cuenta desactivada por el administrador."}), 403
+        rec_h = row["recovery_hash"] or ""
+        if not rec_h:
+            return jsonify({"ok": False, "error": "Esta cuenta no tiene código de recuperación configurado. Pídele ayuda al administrador."}), 400
+        if not _verify_pass(code, rec_h):
+            return jsonify({"ok": False, "error": "Código de recuperación incorrecto."}), 401
+        c.execute("UPDATE voz_users SET pass_hash = ? WHERE username = ?", (_hash_pass(new_p), u))
+    with _auth_lock:
+        _auth_fails.pop(ip, None)
+    return jsonify({"ok": True, "message": "Contraseña restablecida. Ya puedes iniciar sesión."})
 
 
 @bp.route("/api/voz/auth/me")
@@ -1530,12 +1591,12 @@ def api_voz_tts_test():
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "37")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.4"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "38")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.5"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.4: Nueva opción de silencio configurable (0-30s) entre comentarios para dejar hablar al streamer.",
+            "StreamVoz 2.9.5: Cambio de contraseña, método de recuperación de cuenta y espera por error reducida a 1 minuto.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
