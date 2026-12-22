@@ -1612,12 +1612,12 @@ def api_voz_tts_test():
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "40")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.7"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "41")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.8"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.7: Ahora puedes elegir cuántos segundos (Auto o 1s a 30s) dura y suena la alerta.",
+            "StreamVoz 2.9.8: Nueva opción de lectura aleatoria que lee un comentario y se salta 1–3 comentarios al azar.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
