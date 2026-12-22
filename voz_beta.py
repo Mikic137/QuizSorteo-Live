@@ -1185,6 +1185,27 @@ def api_voz_logout():
     return jsonify({"ok": True})
 
 
+@bp.route("/api/voz/auth/change-username", methods=["POST"])
+def api_voz_change_username():
+    user = _autenticar_voz()
+    if not user:
+        return jsonify({"ok": False, "error": "Inicia sesión primero."}), 401
+    d = request.get_json(silent=True) or {}
+    new_u = str(d.get("new_username") or "").strip().lower()
+    if not re.fullmatch(r"[a-z0-9_.-]{3,30}", new_u):
+        return jsonify({"ok": False, "error": "El usuario debe tener 3-30 caracteres (solo letras, números, . _ -)."}), 400
+    old_u = user["username"]
+    if new_u == old_u:
+        return jsonify({"ok": False, "error": "Ese ya es tu nombre de usuario actual."}), 400
+    with _auth_conn() as c:
+        existe = c.execute("SELECT 1 FROM voz_users WHERE username = ?", (new_u,)).fetchone()
+        if existe:
+            return jsonify({"ok": False, "error": "Ese nombre de usuario ya está en uso."}), 409
+        c.execute("UPDATE voz_users SET username = ? WHERE username = ?", (new_u, old_u))
+        c.execute("UPDATE voz_tokens SET username = ? WHERE username = ?", (new_u, old_u))
+    return jsonify({"ok": True, "username": new_u, "message": f"Usuario actualizado a {new_u}."})
+
+
 @bp.route("/api/voz/auth/change-password", methods=["POST"])
 def api_voz_change_password():
     user = _autenticar_voz()
@@ -1591,12 +1612,12 @@ def api_voz_tts_test():
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "38")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.5"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "39")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.6"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.5: Cambio de contraseña, método de recuperación de cuenta y espera por error reducida a 1 minuto.",
+            "StreamVoz 2.9.6: Ahora también puedes actualizar tu nombre de usuario directamente desde tu cuenta.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
