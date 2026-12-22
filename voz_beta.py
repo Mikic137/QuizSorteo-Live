@@ -953,7 +953,7 @@ class StreamSession:
                         cant = max(1, int(getattr(ev, "repeat_count", 1) or 1))
                         if u_clean:
                             self._emitir_alerta_visual("regalo", u_clean, nom_g, cant)
-                            if self.cfg.get("leer_regalos", True):
+                            if self.cfg.get("leer_regalos", False):
                                 self.encolar_tts("regalo", u_clean, f"Gracias por ese regalo, {u_clean}!", f"🎁 {u_clean} envió {nom_g}")
 
                     @client.on(FollowEvent)
@@ -1429,7 +1429,7 @@ def api_voz_start():
         "twitch": "",
         "voz": str(d.get("voz") or "es-MX-JorgeNeural"),
         "leer_comentarios": bool(d.get("leer_comentarios", True)),
-        "leer_regalos": bool(d.get("leer_regalos", True)),
+        "leer_regalos": bool(d.get("leer_regalos", False)),
         "alertas_visuales": bool(d.get("alertas_visuales", True)),
         "leer_nombre": bool(d.get("leer_nombre", True)),
         "solo_fans": bool(d.get("solo_fans", False)) if es_plus else False,
@@ -1612,12 +1612,12 @@ def api_voz_tts_test():
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "41")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.8"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "42")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.9"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.8: Nueva opción de lectura aleatoria que lee un comentario y se salta 1–3 comentarios al azar.",
+            "StreamVoz 2.9.9: Desactivada por defecto la voz de 'Gracias por ese regalo' (puedes activarla si quieres en Lectura y Alertas).",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
