@@ -97,6 +97,19 @@ def _init_auth_db():
             )
             """
         )
+        c.execute(
+            """
+            CREATE TABLE IF NOT EXISTS voz_errors (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL DEFAULT '',
+                app_version TEXT NOT NULL DEFAULT '',
+                source TEXT NOT NULL DEFAULT '',
+                error_msg TEXT NOT NULL DEFAULT '',
+                details TEXT NOT NULL DEFAULT '',
+                created_at REAL NOT NULL
+            )
+            """
+        )
         seed_raw = os.environ.get("STREAMVOZ_SEED_USERS", "").strip()
         if seed_raw:
             for pair in seed_raw.split(","):
@@ -1610,16 +1623,63 @@ def api_voz_tts_test():
         return jsonify({"ok": False, "error": str(ex)}), 500
 
 
+@bp.route("/api/voz/app/error-report", methods=["POST"])
+def api_voz_error_report():
+    d = request.get_json(silent=True) or {}
+    u = str(d.get("username") or "").strip()[:40]
+    ver = str(d.get("app_version") or request.headers.get("X-App-Version") or "").strip()[:30]
+    src = str(d.get("source") or "app").strip()[:40]
+    msg = str(d.get("error_msg") or "").strip()[:240]
+    det = str(d.get("details") or "").strip()[:400]
+    if not msg:
+        return jsonify({"ok": False}), 400
+    ahora = time.time()
+    with _auth_conn() as c:
+        c.execute(
+            "INSERT INTO voz_errors (username, app_version, source, error_msg, details, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (u, ver, src, msg, det, ahora),
+        )
+        c.execute("DELETE FROM voz_errors WHERE id NOT IN (SELECT id FROM voz_errors ORDER BY id DESC LIMIT 100)")
+
+    wh = os.environ.get("ERROR_WEBHOOK_URL", "").strip()
+    if wh.startswith("http"):
+        def _send_wh():
+            try:
+                payload = json.dumps({
+                    "content": f"🚨 **StreamVoz Error** | Usuario: `{u or 'sin_login'}` | v`{ver or '?'}` | `{src}`\n```{msg}```"
+                }).encode("utf-8")
+                req = urllib.request.Request(wh, data=payload, headers={"Content-Type": "application/json", "User-Agent": "StreamVoz/1.0"})
+                urllib.request.urlopen(req, timeout=5).read()
+            except Exception:
+                pass
+        threading.Thread(target=_send_wh, daemon=True).start()
+    return jsonify({"ok": True})
+
+
+@bp.route("/api/voz/admin/errors", methods=["GET", "DELETE"])
+def api_voz_admin_errors():
+    if not session.get("es_admin"):
+        return jsonify({"ok": False, "error": "No autorizado"}), 403
+    with _auth_conn() as c:
+        if request.method == "DELETE":
+            c.execute("DELETE FROM voz_errors")
+            return jsonify({"ok": True})
+        rows = c.execute(
+            "SELECT id, username, app_version, source, error_msg, details, created_at FROM voz_errors ORDER BY id DESC LIMIT 80"
+        ).fetchall()
+    return jsonify({"ok": True, "errors": [dict(r) for r in rows]})
+
+
 @bp.route("/api/voz/app/version")
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "43")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.10"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "44")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.11"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.10: Ahora muestra el error exacto si falla la conexión con el servidor.",
+            "StreamVoz 2.9.11: Reporte automático de errores al administrador para diagnosticar fallos al instante.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
