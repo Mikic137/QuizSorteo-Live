@@ -1614,12 +1614,12 @@ def api_voz_tts_test():
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "42")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.9"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "43")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.10"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.9: Desactivada por defecto la voz de 'Gracias por ese regalo' (puedes activarla si quieres en Lectura y Alertas).",
+            "StreamVoz 2.9.10: Ahora muestra el error exacto si falla la conexión con el servidor.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
