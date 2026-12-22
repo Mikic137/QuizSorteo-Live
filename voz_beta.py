@@ -1674,12 +1674,12 @@ def api_voz_admin_errors():
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "44")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.11"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "45")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.12"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.11: Reporte automático de errores al administrador para diagnosticar fallos al instante.",
+            "StreamVoz 2.9.12: Nuevo efecto Combo Pantalla (Estilo Rubius) para multiplicar el clip por toda la pantalla.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
