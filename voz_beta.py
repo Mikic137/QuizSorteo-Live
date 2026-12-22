@@ -935,6 +935,7 @@ class StreamSession:
         asyncio.set_event_loop(loop)
         was_offline_logged = False
         try:
+            streak_counts = {}
             while self.running:
                 try:
                     client = TikTokLiveClient(unique_id=f"@{user}")
@@ -960,13 +961,25 @@ class StreamSession:
                         g = getattr(ev, "gift", None)
                         streakable = bool(getattr(g, "streakable", False))
                         repeat_end = bool(getattr(ev, "repeat_end", True))
-                        if streakable and not repeat_end:
-                            return
                         u = getattr(ev.user, "nickname", None) or getattr(ev.user, "unique_id", "Alguien")
                         u_clean = limpiar_texto(u)[:30]
                         nom_g = limpiar_texto(getattr(g, "name", "regalo"))
                         cant = max(1, int(getattr(ev, "repeat_count", 1) or 1))
-                        if u_clean:
+                        if not u_clean:
+                            return
+                        sk = (u_clean.lower(), nom_g.lower())
+                        if streakable:
+                            prev = streak_counts.get(sk, 0)
+                            if cant > prev:
+                                streak_counts[sk] = cant
+                                self._emitir_alerta_visual("regalo", u_clean, nom_g, cant)
+                            if repeat_end:
+                                if prev == 0 and cant <= prev:
+                                    self._emitir_alerta_visual("regalo", u_clean, nom_g, cant)
+                                streak_counts.pop(sk, None)
+                                if self.cfg.get("leer_regalos", False):
+                                    self.encolar_tts("regalo", u_clean, f"Gracias por ese regalo, {u_clean}!", f"🎁 {u_clean} envió {nom_g}")
+                        else:
                             self._emitir_alerta_visual("regalo", u_clean, nom_g, cant)
                             if self.cfg.get("leer_regalos", False):
                                 self.encolar_tts("regalo", u_clean, f"Gracias por ese regalo, {u_clean}!", f"🎁 {u_clean} envió {nom_g}")
@@ -1671,16 +1684,27 @@ def api_voz_admin_errors():
     return jsonify({"ok": True, "errors": [dict(r) for r in rows]})
 
 
+@bp.route("/api/voz/gifts/catalog")
+def api_voz_gifts_catalog():
+    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "tiktok_gifts.json")
+    try:
+        with open(p, "r", encoding="utf-8") as f:
+            gifts = json.load(f)
+        return jsonify({"ok": True, "gifts": gifts})
+    except Exception:
+        return jsonify({"ok": True, "gifts": []})
+
+
 @bp.route("/api/voz/app/version")
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "46")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.13"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "47")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.14"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.13: Alertas personalizadas por regalo específico (ej. Rosa, Dona, GG) y botón de prueba directa de animación.",
+            "StreamVoz 2.9.14: Combo real 1 por 1 al donar regalos y catálogo visual de regalos de TikTok.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
