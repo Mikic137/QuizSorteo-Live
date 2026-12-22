@@ -922,6 +922,7 @@ class StreamSession:
         self.push_event({
             "type": "alert",
             "kind": kind,
+            "gift_name": detalle if kind == "regalo" else "",
             "title": titulo,
             "msg": msg,
             "color": color,
@@ -1674,12 +1675,12 @@ def api_voz_admin_errors():
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "45")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.12"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "46")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.13"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.12: Nuevo efecto Combo Pantalla (Estilo Rubius) para multiplicar el clip por toda la pantalla.",
+            "StreamVoz 2.9.13: Alertas personalizadas por regalo específico (ej. Rosa, Dona, GG) y botón de prueba directa de animación.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
