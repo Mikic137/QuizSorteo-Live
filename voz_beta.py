@@ -21,6 +21,10 @@ from flask import Blueprint, Response, jsonify, redirect, render_template, reque
 try:
     from TikTokLive import TikTokLiveClient
     from TikTokLive.events import CommentEvent, ConnectEvent, FollowEvent, GiftEvent, ShareEvent, SocialEvent
+    try:
+        from TikTokLive.events import EmoteChatEvent
+    except Exception:
+        EmoteChatEvent = None
     TIKTOK_OK = True
 except Exception:
     TIKTOK_OK = False
@@ -409,6 +413,29 @@ FISH_VOICES = {
         "rate": "+8%",
     },
 }
+
+def _tt_img_url(img):
+    urls = getattr(img, "url_list", None) or []
+    return str(urls[0]) if urls and str(urls[0]).startswith("https://") else None
+
+
+def _tt_emotes(ev):
+    r = []
+    for ei in getattr(ev, "emotes", None) or []:
+        u = _tt_img_url(getattr(getattr(ei, "emote", None), "image", None))
+        if u and u not in r:
+            r.append(u)
+    return r[:4]
+
+
+def _tt_stickers(ev):
+    r = []
+    for em in getattr(ev, "emote_list", None) or []:
+        u = _tt_img_url(getattr(em, "image", None))
+        if u and u not in r:
+            r.append(u)
+    return r[:4]
+
 
 _CMD_IA_RE = re.compile(r"^!(b|bulma|g|goku)\s+(.+)$", re.IGNORECASE)
 
@@ -824,8 +851,9 @@ class StreamSession:
             return True
         return False
 
-    def _procesar_comentario_chat(self, plat_icon, u, nick_alt, raw_txt, es_miembro):
+    def _procesar_comentario_chat(self, plat_icon, u, nick_alt, raw_txt, es_miembro, stickers=None):
         txt_raw = str(raw_txt or "").strip()
+        stickers_list = [s for s in (stickers or []) if isinstance(s, str) and s.startswith("https://")][:4]
         u_key = str(u or "").strip().lstrip("@").lower()
         alt_key = str(nick_alt or "").strip().lstrip("@").lower()
         if self.only_users and (u_key not in self.only_users) and not (alt_key and alt_key in self.only_users):
@@ -843,9 +871,9 @@ class StreamSession:
             if not self.cfg.get("allow_ia", False) or ia_voz != "fish:bulma":
                 ia_voz = None
         txt = limpiar_texto(msg_sin_cmd if ia_voz else txt_raw)[:120]
-        if not txt:
+        if not txt and not stickers_list:
             return
-        dedup_key = (alt_key or u_key, txt.lower())
+        dedup_key = (alt_key or u_key, txt.lower() if txt else "|".join(stickers_list))
         ahora_dedup = time.time()
         with self._ia_lock:
             prev_t = self.recent_msgs.get(dedup_key, 0.0)
@@ -860,10 +888,12 @@ class StreamSession:
             "type": "chat",
             "user": str(u or "Espectador")[:24],
             "msg": txt,
+            "stickers": stickers_list,
             "vip": bool(es_vip_lista),
             "fan": bool(es_miembro),
         })
-        self.encolar_tts("comentario", u, self._frase_comentario(u, txt), f"{plat_icon} {tag_ia}{u}: {txt}", voz_override=ia_voz)
+        if txt:
+            self.encolar_tts("comentario", u, self._frase_comentario(u, txt), f"{plat_icon} {tag_ia}{u}: {txt}", voz_override=ia_voz)
 
     def _resolver_musica(self, usuario, query):
         es_plus = (self.cfg.get("plan") == "plus")
@@ -952,7 +982,18 @@ class StreamSession:
                             return
                         u = getattr(ev.user, "nickname", None) or getattr(ev.user, "unique_id", "Alguien")
                         uid = getattr(ev.user, "unique_id", "")
-                        self._procesar_comentario_chat("🎵", u, uid, getattr(ev, "comment", ""), self._es_club_fans_tiktok(ev))
+                        self._procesar_comentario_chat("🎵", u, uid, getattr(ev, "comment", ""), self._es_club_fans_tiktok(ev), stickers=_tt_emotes(ev))
+
+                    if EmoteChatEvent is not None:
+                        @client.on(EmoteChatEvent)
+                        async def _on_em(ev):
+                            if not self.running or not self.cfg.get("leer_comentarios", True):
+                                return
+                            u = getattr(ev.user, "nickname", None) or getattr(ev.user, "unique_id", "Alguien")
+                            uid = getattr(ev.user, "unique_id", "")
+                            st = _tt_stickers(ev)
+                            if st:
+                                self._procesar_comentario_chat("🎵", u, uid, "", self._es_club_fans_tiktok(ev), stickers=st)
 
                     @client.on(GiftEvent)
                     async def _on_g(ev):
@@ -1699,12 +1740,12 @@ def api_voz_gifts_catalog():
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "50")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.17"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "51")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.18"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.17: Vista previa en tiempo real al cambiar tipo de alerta, tamaño, ancho, letra y duración.",
+            "StreamVoz 2.9.18: Opción para mostrar stickers/emotes de la comunidad de TikTok en el chat flotante.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
