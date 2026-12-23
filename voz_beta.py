@@ -1515,7 +1515,7 @@ def api_voz_start():
     prev_sessions = []
     with _sess_lock:
         for old_sid, old_sess in list(_sesiones.items()):
-            if old_sess.cfg.get("username") == username:
+            if old_sess.cfg.get("username") == user["username"]:
                 prev_sessions.append(_sesiones.pop(old_sid))
         _sesiones[sid] = sess
     for old_sess in prev_sessions:
