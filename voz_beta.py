@@ -1699,12 +1699,12 @@ def api_voz_gifts_catalog():
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "49")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.16"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "50")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.17"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.16: Alertas organizadas en pestañas, posición/tamaño independiente por tipo de alerta y editor limpio de alertas programadas.",
+            "StreamVoz 2.9.17: Vista previa en tiempo real al cambiar tipo de alerta, tamaño, ancho, letra y duración.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
