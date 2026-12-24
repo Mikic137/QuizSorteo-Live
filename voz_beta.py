@@ -1004,7 +1004,7 @@ class StreamSession:
                         repeat_end = bool(getattr(ev, "repeat_end", True))
                         u = getattr(ev.user, "nickname", None) or getattr(ev.user, "unique_id", "Alguien")
                         u_clean = limpiar_texto(u)[:30]
-                        nom_g = limpiar_texto(getattr(g, "name", "regalo"))
+                        nom_g = limpiar_texto(getattr(g, "name", None) or getattr(g, "describe", None) or "regalo") or "regalo"
                         cant = max(1, int(getattr(ev, "repeat_count", 1) or 1))
                         if not u_clean:
                             return
@@ -1740,12 +1740,12 @@ def api_voz_gifts_catalog():
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "51")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.18"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "52")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.19"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.18: Opción para mostrar stickers/emotes de la comunidad de TikTok en el chat flotante.",
+            "StreamVoz 2.9.19: Corregido bug donde regalos específicos disparaban también la alerta de donación general, y agregados interruptores para activar/desactivar cada alerta.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
