@@ -925,7 +925,7 @@ class StreamSession:
         })
         self.push_event({"type": "log", "msg": f"🎵 {masked} pidió: {title}"})
 
-    def _emitir_alerta_visual(self, kind, usuario, detalle="", cant=1):
+    def _emitir_alerta_visual(self, kind, usuario, detalle="", cant=1, coins=1):
         if not self.running or not self.cfg.get("alertas_visuales", True):
             return
         u_clean = limpiar_texto(usuario)[:30].strip() or "Espectador"
@@ -953,6 +953,7 @@ class StreamSession:
             "type": "alert",
             "kind": kind,
             "gift_name": detalle if kind == "regalo" else "",
+            "coins": int(coins) if kind == "regalo" else 0,
             "title": titulo,
             "msg": msg,
             "color": color,
@@ -1006,6 +1007,7 @@ class StreamSession:
                         u_clean = limpiar_texto(u)[:30]
                         nom_g = limpiar_texto(getattr(g, "name", None) or getattr(g, "describe", None) or "regalo") or "regalo"
                         cant = max(1, int(getattr(ev, "repeat_count", 1) or 1))
+                        coins = max(1, int(getattr(g, "diamond_count", 1) or 1))
                         if not u_clean:
                             return
                         sk = (u_clean.lower(), nom_g.lower())
@@ -1013,15 +1015,15 @@ class StreamSession:
                             prev = streak_counts.get(sk, 0)
                             if cant > prev:
                                 streak_counts[sk] = cant
-                                self._emitir_alerta_visual("regalo", u_clean, nom_g, cant)
+                                self._emitir_alerta_visual("regalo", u_clean, nom_g, cant, coins)
                             if repeat_end:
                                 if prev == 0 and cant <= prev:
-                                    self._emitir_alerta_visual("regalo", u_clean, nom_g, cant)
+                                    self._emitir_alerta_visual("regalo", u_clean, nom_g, cant, coins)
                                 streak_counts.pop(sk, None)
                                 if self.cfg.get("leer_regalos", False):
                                     self.encolar_tts("regalo", u_clean, f"Gracias por ese regalo, {u_clean}!", f"🎁 {u_clean} envió {nom_g}")
                         else:
-                            self._emitir_alerta_visual("regalo", u_clean, nom_g, cant)
+                            self._emitir_alerta_visual("regalo", u_clean, nom_g, cant, coins)
                             if self.cfg.get("leer_regalos", False):
                                 self.encolar_tts("regalo", u_clean, f"Gracias por ese regalo, {u_clean}!", f"🎁 {u_clean} envió {nom_g}")
 
@@ -1740,12 +1742,12 @@ def api_voz_gifts_catalog():
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "57")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.24"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "58")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.25"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.24: Selector de regalo personalizado al probar en Avanzado y edición de tamaño/ancho/letra en tiempo real mientras la alerta está en pantalla.",
+            "StreamVoz 2.9.25: Nueva sección Reto DBL (Beta Privada con aviso de Próximamente para el público).",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
