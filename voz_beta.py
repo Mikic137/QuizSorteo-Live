@@ -1740,12 +1740,12 @@ def api_voz_gifts_catalog():
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "55")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.22"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "56")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.23"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.22: Modo Avanzado más compacto con botones -/+ y editor rápido de regalos específicos con menos clics.",
+            "StreamVoz 2.9.23: Editor completo para Regalos Personalizados con vista previa en vivo, botón Probar, presets y guía rápida de funcionamiento.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
