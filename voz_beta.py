@@ -1742,12 +1742,12 @@ def api_voz_gifts_catalog():
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "59")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.26"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "60")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.27"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.26: Auto-calibrador diagonal DBL para ubicar C1-C4 en su hitbox sin tocar las cartas vecinas.",
+            "StreamVoz 2.9.27: Analizador real de pantalla (1 captura antes del directo) para detectar automáticamente las 4 cartas de DB Legends.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
