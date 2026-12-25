@@ -1740,12 +1740,12 @@ def api_voz_gifts_catalog():
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "53")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.20"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "54")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.21"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.20: Corregido sonido trabado/cortado en celulares de gama media/baja al hacer directo y optimizadas las alertas combo.",
+            "StreamVoz 2.9.21: Nueva interfaz de Alertas (Modo Rápido y Avanzado) más compacta, visual y fácil de configurar con un toque.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
