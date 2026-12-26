@@ -953,6 +953,8 @@ class StreamSession:
             "type": "alert",
             "kind": kind,
             "gift_name": detalle if kind == "regalo" else "",
+            "sender": u_clean,
+            "count": int(cant),
             "coins": int(coins) if kind == "regalo" else 0,
             "title": titulo,
             "msg": msg,
@@ -1742,12 +1744,12 @@ def api_voz_gifts_catalog():
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "62")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.29"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "63")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.30"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.29: Corregida altura real en Analizar Pantalla (restando barra de estado) y añadidos botones -/+ para cambiar el tamaño de las cartas en vivo.",
+            "StreamVoz 2.9.30: Voz IA al bloquear cartas en Reto DBL, reglas por regalo específico y animación detallada de sellado.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
