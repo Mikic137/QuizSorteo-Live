@@ -1744,12 +1744,12 @@ def api_voz_gifts_catalog():
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "68")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.35"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "69")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.36"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.35: Beta privada Reto DBL (bloqueo de cartas) habilitada para tioguzz y dygetto.",
+            "StreamVoz 2.9.36: Edicion de reglas DBL + Overlay flotante estilo Vitrina de Regalos.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
