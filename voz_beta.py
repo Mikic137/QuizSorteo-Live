@@ -1744,12 +1744,12 @@ def api_voz_gifts_catalog():
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "69")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.36"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "70")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.37"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.36: Edicion de reglas DBL + Overlay flotante estilo Vitrina de Regalos.",
+            "StreamVoz 2.9.37: Vitrina con Fijar/Desfijar, zoom con 2 dedos, fuentes vistosas, colores y tamano de letra.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
