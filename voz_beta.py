@@ -1744,12 +1744,12 @@ def api_voz_gifts_catalog():
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "63")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.30"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "64")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.31"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.30: Voz IA al bloquear cartas en Reto DBL, reglas por regalo específico y animación detallada de sellado.",
+            "StreamVoz 2.9.31: Bloqueo de Main, Cadena (RR), Cambios y cartas específicas en Reto DBL, más tope máximo y respiro anti-spam.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
