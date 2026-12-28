@@ -1801,12 +1801,12 @@ def api_voz_gifts_catalog():
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "83")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.50"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "84")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.51"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.50: Nuevo diseño de carta Goku Encerrado (Meme) con numeros de alto contraste.",
+            "StreamVoz 2.9.51: Alerta Final Flash compacta arriba + flashbang completo sin bloquear toques.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
