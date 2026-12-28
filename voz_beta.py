@@ -1587,6 +1587,27 @@ def api_voz_filter():
     return jsonify({"ok": True})
 
 
+@bp.route("/api/voz/session/live_cfg", methods=["POST"])
+def api_voz_live_cfg():
+    d = request.get_json(silent=True) or {}
+    if not _autenticar_voz(d):
+        return jsonify({"ok": False, "error": "No autorizado"}), 401
+    sid = str(d.get("sid") or "")
+    with _sess_lock:
+        sess = _sesiones.get(sid)
+    if not sess:
+        return jsonify({"ok": False, "error": "Sesión no activa"}), 404
+    if "comentarios" in d:
+        sess.cfg["comentarios"] = bool(d.get("comentarios"))
+    if "leer_regalos" in d:
+        sess.cfg["leer_regalos"] = bool(d.get("leer_regalos"))
+    if "alertas_visuales" in d:
+        sess.cfg["alertas_visuales"] = bool(d.get("alertas_visuales"))
+    if "allow_music" in d:
+        sess.cfg["allow_music"] = bool(d.get("allow_music"))
+    return jsonify({"ok": True})
+
+
 @bp.route("/api/voz/session/vip", methods=["POST"])
 def api_voz_vip():
     d = request.get_json(silent=True) or {}
@@ -1746,12 +1767,12 @@ def api_voz_gifts_catalog():
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "76")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.43"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "77")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.44"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.43: Reporte automatico de errores DBL al panel StreamVozAdmin.",
+            "StreamVoz 2.9.44: Cambios en tiempo real sin reiniciar el bot + panel verificador y guia obligatoria de 10s para Reto DBL.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
