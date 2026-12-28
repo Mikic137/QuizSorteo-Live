@@ -406,8 +406,22 @@
           cargarVozUsers();
         };
 
+        const bDbl = document.createElement('button');
+        bDbl.className = 'btn btn-sm';
+        bDbl.style.borderColor = u.allow_dbl_beta ? '#22C55E' : '';
+        bDbl.style.color = u.allow_dbl_beta ? '#4ADE80' : '';
+        bDbl.textContent = u.allow_dbl_beta ? '🃏 Beta DBL: ON' : '🃏 Beta DBL: OFF';
+        bDbl.onclick = async () => {
+          await fetch('/api/voz/admin/users/dbl_beta', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username: u.username, allow_dbl_beta: !u.allow_dbl_beta })
+          });
+          cargarVozUsers();
+        };
+
         acts.appendChild(bPlus30);
         acts.appendChild(bFree);
+        acts.appendChild(bDbl);
         acts.appendChild(bTog);
         acts.appendChild(bDel);
         tdAct.appendChild(acts);

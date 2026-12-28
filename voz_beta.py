@@ -69,6 +69,7 @@ def _init_auth_db():
                 pass_hash TEXT NOT NULL,
                 activo INTEGER NOT NULL DEFAULT 1,
                 allow_ia INTEGER NOT NULL DEFAULT 1,
+                allow_dbl_beta INTEGER NOT NULL DEFAULT 0,
                 plan TEXT NOT NULL DEFAULT 'free',
                 expires_at REAL NOT NULL DEFAULT 0,
                 notas TEXT NOT NULL DEFAULT '',
@@ -92,6 +93,9 @@ def _init_auth_db():
             c.execute("ALTER TABLE voz_users ADD COLUMN app_version TEXT NOT NULL DEFAULT ''")
         if "recovery_hash" not in cols:
             c.execute("ALTER TABLE voz_users ADD COLUMN recovery_hash TEXT NOT NULL DEFAULT ''")
+        if "allow_dbl_beta" not in cols:
+            c.execute("ALTER TABLE voz_users ADD COLUMN allow_dbl_beta INTEGER NOT NULL DEFAULT 0")
+            c.execute("UPDATE voz_users SET allow_dbl_beta = 1 WHERE lower(username) IN ('dygetto', 'tioguzz', 'tioguz')")
         c.execute(
             """
             CREATE TABLE IF NOT EXISTS voz_tokens (
@@ -344,14 +348,14 @@ def _buscar_audio_stream(query):
 
 def _autenticar_voz(d=None):
     if session.get("es_admin"):
-        return {"username": "__admin__", "allow_ia": False, "plan": "plus", "expires_at": 0.0, "days_left": -1, "music_used": 0, "music_limit": -1}
+        return {"username": "__admin__", "allow_ia": False, "allow_dbl_beta": True, "plan": "plus", "expires_at": 0.0, "days_left": -1, "music_used": 0, "music_limit": -1}
     tok = _extraer_token(d)
     if not tok:
         return None
     with _auth_conn() as c:
         row = c.execute(
             """
-            SELECT u.username, u.activo, u.allow_ia, u.plan, u.expires_at, u.music_used
+            SELECT u.username, u.activo, u.allow_ia, u.allow_dbl_beta, u.plan, u.expires_at, u.music_used
             FROM voz_tokens t
             JOIN voz_users u ON u.username = t.username
             WHERE t.token = ?
@@ -362,9 +366,14 @@ def _autenticar_voz(d=None):
         return None
     plan_eff, exp, days_left = _plan_efectivo(row["plan"], row["expires_at"])
     m_used = int(row["music_used"] or 0) if "music_used" in row.keys() else 0
+    u_low = str(row["username"]).strip().lower()
+    dbl_b = bool(row["allow_dbl_beta"]) if "allow_dbl_beta" in row.keys() else False
+    if u_low == "dygetto":
+        dbl_b = True
     return {
         "username": row["username"],
-        "allow_ia": (str(row["username"]).strip().lower() == "tioguz"),
+        "allow_ia": (u_low == "tioguz"),
+        "allow_dbl_beta": dbl_b,
         "plan": plan_eff,
         "expires_at": exp,
         "days_left": days_left,
@@ -1220,7 +1229,7 @@ def api_voz_login():
         return jsonify({"ok": False, "error": "Ingresa usuario y contraseña."}), 400
 
     with _auth_conn() as c:
-        row = c.execute("SELECT username, pass_hash, activo, allow_ia, plan, expires_at, music_used FROM voz_users WHERE username = ?", (u,)).fetchone()
+        row = c.execute("SELECT username, pass_hash, activo, allow_ia, allow_dbl_beta, plan, expires_at, music_used FROM voz_users WHERE username = ?", (u,)).fetchone()
         if not row or not _verify_pass(p, row["pass_hash"]):
             with _auth_lock:
                 reg = _auth_fails.setdefault(ip, {"fails": 0, "until": 0.0})
@@ -1237,11 +1246,15 @@ def api_voz_login():
             _auth_fails.pop(ip, None)
     plan_eff, exp, days_left = _plan_efectivo(row["plan"], row["expires_at"])
     m_used = int(row["music_used"] or 0) if "music_used" in row.keys() else 0
+    dbl_b = bool(row["allow_dbl_beta"]) if "allow_dbl_beta" in row.keys() else False
+    if str(row["username"]).strip().lower() == "dygetto":
+        dbl_b = True
     return jsonify({
         "ok": True,
         "token": tok,
         "username": row["username"],
         "allow_ia": (str(row["username"]).strip().lower() == "tioguz"),
+        "allow_dbl_beta": dbl_b,
         "plan": plan_eff,
         "expires_at": exp,
         "days_left": days_left,
@@ -1355,6 +1368,7 @@ def api_voz_me():
         "ok": True,
         "username": user["username"],
         "allow_ia": (str(user["username"]).strip().lower() == "tioguz"),
+        "allow_dbl_beta": bool(user.get("allow_dbl_beta", False)),
         "plan": user["plan"],
         "expires_at": user["expires_at"],
         "days_left": user["days_left"],
@@ -1370,7 +1384,7 @@ def api_voz_admin_users():
     if request.method == "GET":
         with _auth_conn() as c:
             rows = c.execute(
-                "SELECT username, activo, allow_ia, plan, expires_at, notas, app_version, created_at FROM voz_users ORDER BY created_at DESC"
+                "SELECT username, activo, allow_ia, allow_dbl_beta, plan, expires_at, notas, app_version, created_at FROM voz_users ORDER BY created_at DESC"
             ).fetchall()
         out = []
         for r in rows:
@@ -1454,7 +1468,18 @@ def api_voz_admin_toggle():
     return jsonify({"ok": True})
 
 
-@bp.route("/api/voz/admin/users/delete", methods=["POST"])
+@bp.route("/api/voz/admin/users/dbl_beta", methods=["POST"])
+def api_voz_admin_dbl_beta():
+    if not session.get("es_admin"):
+        return jsonify({"ok": False, "error": "No autorizado"}), 403
+    d = request.get_json(silent=True) or {}
+    u = str(d.get("username") or "").strip().lower()
+    if not u:
+        return jsonify({"ok": False, "error": "Usuario requerido"}), 400
+    allow = 1 if d.get("allow_dbl_beta") else 0
+    with _auth_conn() as c:
+        c.execute("UPDATE voz_users SET allow_dbl_beta = ? WHERE username = ?", (allow, u))
+    return jsonify({"ok": True, "allow_dbl_beta": bool(allow)})
 def api_voz_admin_delete():
     if not session.get("es_admin"):
         return jsonify({"ok": False, "error": "No autorizado"}), 403
@@ -1767,12 +1792,12 @@ def api_voz_gifts_catalog():
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "77")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.44"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "78")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.45"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.44: Cambios en tiempo real sin reiniciar el bot + panel verificador y guia obligatoria de 10s para Reto DBL.",
+            "StreamVoz 2.9.45: Control de acceso a la beta Reto DBL por usuario desde StreamVozAdmin.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
