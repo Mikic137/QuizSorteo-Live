@@ -934,7 +934,7 @@ class StreamSession:
         })
         self.push_event({"type": "log", "msg": f"🎵 {masked} pidió: {title}"})
 
-    def _emitir_alerta_visual(self, kind, usuario, detalle="", cant=1, coins=1):
+    def _emitir_alerta_visual(self, kind, usuario, detalle="", cant=1, coins=1, avatar=""):
         if not self.running:
             return
         if kind != "regalo" and not self.cfg.get("alertas_visuales", True):
@@ -965,6 +965,7 @@ class StreamSession:
             "kind": kind,
             "gift_name": detalle if kind == "regalo" else "",
             "sender": u_clean,
+            "avatar": str(avatar or "")[:400],
             "count": int(cant),
             "coins": int(coins) if kind == "regalo" else 0,
             "title": titulo,
@@ -1018,6 +1019,14 @@ class StreamSession:
                         repeat_end = bool(getattr(ev, "repeat_end", True))
                         u = getattr(ev.user, "nickname", None) or getattr(ev.user, "unique_id", "Alguien")
                         u_clean = limpiar_texto(u)[:30]
+                        av_url = ""
+                        try:
+                            av_obj = getattr(ev.user, "avatar_thumb", None) or getattr(ev.user, "avatar_medium", None)
+                            urls = getattr(av_obj, "url_list", None) or []
+                            if urls:
+                                av_url = str(urls[0] or "").strip()
+                        except Exception:
+                            av_url = ""
                         nom_g = limpiar_texto(getattr(g, "name", None) or getattr(g, "describe", None) or "regalo") or "regalo"
                         cant = max(1, int(getattr(ev, "repeat_count", 1) or 1))
                         coins = max(1, int(getattr(g, "diamond_count", 1) or 1))
@@ -1028,15 +1037,15 @@ class StreamSession:
                             prev = streak_counts.get(sk, 0)
                             if cant > prev:
                                 streak_counts[sk] = cant
-                                self._emitir_alerta_visual("regalo", u_clean, nom_g, cant, coins)
+                                self._emitir_alerta_visual("regalo", u_clean, nom_g, cant, coins, av_url)
                             if repeat_end:
                                 if prev == 0 and cant <= prev:
-                                    self._emitir_alerta_visual("regalo", u_clean, nom_g, cant, coins)
+                                    self._emitir_alerta_visual("regalo", u_clean, nom_g, cant, coins, av_url)
                                 streak_counts.pop(sk, None)
                                 if self.cfg.get("leer_regalos", False):
                                     self.encolar_tts("regalo", u_clean, f"Gracias por ese regalo, {u_clean}!", f"🎁 {u_clean} envió {nom_g}")
                         else:
-                            self._emitir_alerta_visual("regalo", u_clean, nom_g, cant, coins)
+                            self._emitir_alerta_visual("regalo", u_clean, nom_g, cant, coins, av_url)
                             if self.cfg.get("leer_regalos", False):
                                 self.encolar_tts("regalo", u_clean, f"Gracias por ese regalo, {u_clean}!", f"🎁 {u_clean} envió {nom_g}")
 
@@ -1792,12 +1801,12 @@ def api_voz_gifts_catalog():
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "81")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.48"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "82")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.49"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.48: Corrige texto cortado o vertical al encoger la Vitrina flotante.",
+            "StreamVoz 2.9.49: Final Flash de Vegeta (con opcion salir al inicio), foto/nombre en cartas bloqueadas y editor de diseño de cartas.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
