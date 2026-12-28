@@ -1801,12 +1801,12 @@ def api_voz_gifts_catalog():
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "85")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.52"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "86")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.53"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.52: Final Flash completo sin cortes y sin voz TTS de bloqueo.",
+            "StreamVoz 2.9.53: Ventana para editar cada regla de regalo DBL (hasta 30s) y limpieza de sliders obsoletos.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
