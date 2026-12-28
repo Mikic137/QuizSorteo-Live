@@ -1744,12 +1744,12 @@ def api_voz_gifts_catalog():
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "75")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.42"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "76")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.43"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.42: Corrige bloqueo DBL por regalos en horizontal/vertical + logs de regalo recibido.",
+            "StreamVoz 2.9.43: Reporte automatico de errores DBL al panel StreamVozAdmin.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
