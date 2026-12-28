@@ -1792,12 +1792,12 @@ def api_voz_gifts_catalog():
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "79")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.46"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "80")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.47"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.46: Vitrina con texto BLOQUEA CARTAS y BLOQUEA TODO con efecto arcoiris animado.",
+            "StreamVoz 2.9.47: Verificador Reto DBL en vivo + Vitrina mas compacta con slider de tamano (35% a 160%).",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
