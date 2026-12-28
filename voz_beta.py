@@ -1792,12 +1792,12 @@ def api_voz_gifts_catalog():
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "78")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.45"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "79")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.46"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.45: Control de acceso a la beta Reto DBL por usuario desde StreamVozAdmin.",
+            "StreamVoz 2.9.46: Vitrina con texto BLOQUEA CARTAS y BLOQUEA TODO con efecto arcoiris animado.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
