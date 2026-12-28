@@ -1744,12 +1744,12 @@ def api_voz_gifts_catalog():
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "71")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.38"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "72")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.39"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.38: Vista previa y edicion en tiempo real de colores, fuentes y tamano de la Vitrina.",
+            "StreamVoz 2.9.39: Corrige ocultado de Vitrina al desactivar y cambios en tiempo real en la ventana flotante.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
