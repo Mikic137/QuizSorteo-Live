@@ -926,7 +926,9 @@ class StreamSession:
         self.push_event({"type": "log", "msg": f"🎵 {masked} pidió: {title}"})
 
     def _emitir_alerta_visual(self, kind, usuario, detalle="", cant=1, coins=1):
-        if not self.running or not self.cfg.get("alertas_visuales", True):
+        if not self.running:
+            return
+        if kind != "regalo" and not self.cfg.get("alertas_visuales", True):
             return
         u_clean = limpiar_texto(usuario)[:30].strip() or "Espectador"
         if es_groseria(u_clean) or contiene_palabra_bloqueada(u_clean, self.blocked_words):
