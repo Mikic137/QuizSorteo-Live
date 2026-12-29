@@ -1801,12 +1801,12 @@ def api_voz_gifts_catalog():
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "87")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.54"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "88")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.55"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.54: Nuevo diseno de carta Majin Buu (Majin Block).",
+            "StreamVoz 2.9.55: Alertas generales, seguir, compartir y regalos personalizados ahora pueden durar lo que dure el video o x segundos.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
