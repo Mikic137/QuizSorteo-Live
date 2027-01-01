@@ -1801,12 +1801,12 @@ def api_voz_gifts_catalog():
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "89")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.56"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "90")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.57"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.56: Catalogo actualizado a 894 regalos (incluye Super GG, busqueda por monedas y espanol).",
+            "StreamVoz 2.9.57: Nueva pestana Estudio (Contador Extensible por regalos + Escenas Intro/Outro con video/foto) y bolita flotante estilo AZ con foto personalizada.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
