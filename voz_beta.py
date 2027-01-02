@@ -1806,7 +1806,7 @@ def streamvoz_promo_page():
         version_name=os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.59"),
         notes=os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.59: Historial de novedades actualizado (Intro/Outro tactil, Bolita AZ, Extensible) + seccion de Terminos y Privacidad.",
+            "StreamVoz 2.9.59: Historial de novedades actualizado (Intro/Outro tactil, Boton Flotante Inteligente, Extensible) + seccion de Terminos y Privacidad.",
         ),
         apk_url=os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     )
@@ -1821,7 +1821,7 @@ def api_voz_app_version():
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.59: Novedades actualizadas (Intro/Outro tactil, Bolita AZ, Extensible) + Terminos y Privacidad para usuarios nuevos.",
+            "StreamVoz 2.9.59: Novedades actualizadas (Intro/Outro tactil, Boton Flotante Inteligente, Extensible) + Terminos y Privacidad para usuarios nuevos.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })
