@@ -1797,16 +1797,31 @@ def api_voz_gifts_catalog():
         return jsonify({"ok": True, "gifts": []})
 
 
+@bp.route("/streamvoz")
+@bp.route("/descargar")
+def streamvoz_promo_page():
+    return render_template(
+        "streamvoz_promo.html",
+        version_code=int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "92")),
+        version_name=os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.59"),
+        notes=os.environ.get(
+            "STREAMVOZ_APK_NOTES",
+            "StreamVoz 2.9.59: Historial de novedades actualizado (Intro/Outro tactil, Bolita AZ, Extensible) + seccion de Terminos y Privacidad.",
+        ),
+        apk_url=os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
+    )
+
+
 @bp.route("/api/voz/app/version")
 def api_voz_app_version():
     return jsonify({
         "ok": True,
-        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "91")),
-        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.58"),
+        "versionCode": int(os.environ.get("STREAMVOZ_APK_VERSION_CODE", "92")),
+        "versionName": os.environ.get("STREAMVOZ_APK_VERSION_NAME", "2.9.59"),
         "force": os.environ.get("STREAMVOZ_APK_FORCE", "0") == "1",
         "notes": os.environ.get(
             "STREAMVOZ_APK_NOTES",
-            "StreamVoz 2.9.58: Fix pestana Estudio oculta en otras tabs + edicion tactil (arrastrar y pellizcar) en Intro y Outro.",
+            "StreamVoz 2.9.59: Novedades actualizadas (Intro/Outro tactil, Bolita AZ, Extensible) + Terminos y Privacidad para usuarios nuevos.",
         ),
         "apk_url": os.environ.get("STREAMVOZ_APK_URL", "/api/voz/app/download"),
     })

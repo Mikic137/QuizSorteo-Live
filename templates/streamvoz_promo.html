@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StreamVoz — Voz IA, Alertas y Retos en Vivo para TikTok</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --card: #0f172a;
+      --card2: #111c36;
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #7c3aed;
+      --cyan: #38bdf8;
+      --green: #10b981;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top center, #17153b 0%, var(--bg) 55%);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    a { color: inherit; text-decoration: none; }
+    .container { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+
+    /* Nav */
+    header {
+      position: sticky; top: 0; z-index: 50;
+      background: rgba(7, 11, 20, 0.85);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav {
+      display: flex; align-items: center; justify-content: space-between;
+      height: 64px; gap: 16px;
+    }
+    .brand {
+      display: flex; align-items: center; gap: 10px;
+      font-weight: 800; font-size: 18px; letter-spacing: 0.3px;
+    }
+    .brand-badge {
+      background: linear-gradient(135deg, var(--primary), var(--cyan));
+      padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800;
+    }
+    .nav-links { display: flex; gap: 18px; font-size: 14px; color: var(--muted); }
+    .nav-links a:hover { color: #fff; }
+    @media (max-width: 720px) { .nav-links { display: none; } }
+
+    /* Hero */
+    .hero {
+      padding: 64px 0 44px;
+      text-align: center;
+    }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #7dd3fc;
+      padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 700;
+      margin-bottom: 18px;
+    }
+    .hero h1 {
+      font-size: clamp(32px, 5vw, 52px);
+      font-weight: 900;
+      line-height: 1.12;
+      margin-bottom: 16px;
+      background: linear-gradient(90deg, #ffffff 0%, #c4b5fd 50%, #38bdf8 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .hero p {
+      max-width: 680px; margin: 0 auto 28px;
+      color: var(--muted); font-size: 17px;
+    }
+    .cta-row {
+      display: flex; justify-content: center; gap: 14px; flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .btn-dl {
+      display: inline-flex; align-items: center; gap: 10px;
+      background: linear-gradient(135deg, #7c3aed, #2563eb);
+      color: #fff; font-weight: 800; font-size: 16px;
+      padding: 15px 28px; border-radius: 14px;
+      box-shadow: 0 10px 30px rgba(124, 58, 237, 0.45);
+      transition: transform 0.15s ease, filter 0.15s ease;
+    }
+    .btn-dl:hover { transform: translateY(-2px); filter: brightness(1.08); }
+    .btn-sec {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      color: #e2e8f0; font-weight: 700; font-size: 15px;
+      padding: 15px 22px; border-radius: 14px;
+    }
+    .btn-sec:hover { background: rgba(255, 255, 255, 0.1); }
+    .meta-dl { font-size: 13px; color: var(--muted); }
+
+    /* Sections */
+    section { padding: 42px 0; }
+    .sec-title {
+      font-size: 26px; font-weight: 800; margin-bottom: 8px;
+    }
+    .sec-sub { color: var(--muted); margin-bottom: 24px; font-size: 15px; }
+
+    .grid-3 {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+    }
+    .grid-2 {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 18px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+    }
+    .card h3 { font-size: 17px; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+    .card p, .card li { font-size: 14px; color: var(--muted); }
+    .card ul { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+
+    /* Security highlight */
+    .trust-banner {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(56, 189, 248, 0.08));
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      border-radius: 18px;
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+    .trust-banner h3 { color: #4ade80; font-size: 19px; margin-bottom: 8px; }
+
+    /* Changelog */
+    .ver-tag {
+      display: inline-block;
+      background: rgba(245, 158, 11, 0.16);
+      color: #fcd34d;
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      font-size: 12px; font-weight: 800;
+      padding: 3px 10px; border-radius: 999px;
+      margin-bottom: 10px;
+    }
+    .ver-tag.old {
+      background: rgba(129, 140, 248, 0.14);
+      color: #a5b4fc;
+      border-color: rgba(129, 140, 248, 0.35);
+    }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 28px 0 40px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container nav">
+      <div class="brand">
+        <span>🎙️ StreamVoz</span>
+        <span class="brand-badge">v{{ version_name }} Beta</span>
+      </div>
+      <nav class="nav-links">
+        <a href="#funciones">Funciones</a>
+        <a href="#privacidad">Privacidad</a>
+        <a href="#novedades">Actualizaciones</a>
+        <a href="#terminos">Términos</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="pill">📱 Directos desde tu celular Android • Sin PC</div>
+      <h1>Lleva tus directos de TikTok al siguiente nivel</h1>
+      <p>
+        Lee comentarios con voces IA en tiempo real, lanza alertas con tus propios videos MP4, controla tu stream desde una bolita flotante estilo AZ Recorder, usa escenas Intro/Outro editables con los dedos y activa retos interactivos como el Bloqueo de Cartas DBL.
+      </p>
+      <div class="cta-row">
+        <a class="btn-dl" href="{{ apk_url }}">
+          ⬇️ Descargar APK Gratis (v{{ version_name }})
+        </a>
+        <a class="btn-sec" href="#privacidad">
+          🛡️ Ver Seguridad y Permisos
+        </a>
+      </div>
+      <div class="meta-dl">
+        Android 7.0+ • Versión {{ version_name }} (Build {{ version_code }}) • Actualización directa sin Play Store
+      </div>
+    </section>
+
+    <section id="funciones">
+      <h2 class="sec-title">🚀 ¿Qué puedes hacer con StreamVoz?</h2>
+      <p class="sec-sub">Todo pensado para creadores que transmiten directamente desde su teléfono.</p>
+      <div class="grid-3">
+        <div class="card">
+          <h3>🗣️ Voz IA (TTS) en Vivo</h3>
+          <p>Escucha los comentarios de tu chat mientras juegas, con filtros anti-spam, límite de caracteres y control de volumen independiente.</p>
+        </div>
+        <div class="card">
+          <h3>⚡ Alertas con Videos Reales</h3>
+          <p>Personaliza alertas para Regalos, Seguidores, Compartidos y Regalos específicos con duración fija o la duración exacta de tu video MP4.</p>
+        </div>
+        <div class="card">
+          <h3>🟠 Bolita Flotante AZ Style</h3>
+          <p>Se pega automáticamente al borde de tu pantalla, muestra un menú animado rápido y puedes poner tu propia foto de perfil en la bolita.</p>
+        </div>
+        <div class="card">
+          <h3>🎬 Intro, Outro y Edición Táctil</h3>
+          <p>Abre escenas de <i>Iniciando Stream</i> (con contador y chat) o <i>Se acabó el directo</i>, y mueve o agranda el título, reloj y chat con los dedos.</p>
+        </div>
+        <div class="card">
+          <h3>⏱️ Contador Extensible</h3>
+          <p>Haz streams extensibles desde el celular: configura qué regalos suman segundos o minutos automáticamente al temporizador.</p>
+        </div>
+        <div class="card">
+          <h3>🃏 Reto Bloqueo DBL</h3>
+          <p>Deja que tu chat bloquee cartas, Main o Rising Rush con regalos, lance Final Flash y vea la vitrina flotante en tiempo real.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="privacidad">
+      <h2 class="sec-title">🛡️ Privacidad y Seguridad (100% Verificable)</h2>
+      <p class="sec-sub">Transparencia total sobre cómo funciona la app y por qué NO puede robar tu cuenta ni tus datos.</p>
+
+      <div class="trust-banner">
+        <h3>🔒 Nunca pedimos tu contraseña ni inicio de sesión</h3>
+        <p style="color:#d1fae5;font-size:14.5px;">
+          Para conectar tu directo, StreamVoz <b>solo solicita tu @usuario público</b> (el mismo nombre visible para cualquier espectador).
+          No pedimos contraseñas, correos, ni cookies de TikTok. Por diseño, es <b>técnicamente imposible</b> entrar a tu cuenta, publicar mensajes en tu nombre o acceder a tus monedas.
+        </p>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3 style="color:#4ade80;">✅ Permisos mínimos que SÍ usa</h3>
+          <ul>
+            <li>• <b>Internet (HTTPS cifrado):</b> recibir el chat público del directo y reproducir la voz TTS.</li>
+            <li>• <b>Mostrar sobre otras apps:</b> dibujar la bolita flotante, alertas, vitrina, escenas y cartas encima de tu juego.</li>
+            <li>• <b>Segundo plano y Notificación:</b> evitar que Android cierre la app cuando estás jugando y transmitiendo.</li>
+            <li>• <b>Instalar paquetes (Beta):</b> permitir actualizar StreamVoz con un toque mientras está en fase Beta.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3 style="color:#f87171;">❌ Permisos que NUNCA pide</h3>
+          <ul>
+            <li>• ❌ <b>No</b> pide Contactos, SMS ni historial de llamadas.</li>
+            <li>• ❌ <b>No</b> pide Ubicación (GPS), Cámara ni Micrófono.</li>
+            <li>• ❌ <b>No</b> accede a toda tu galería ni archivos privados del teléfono.</li>
+            <li>• ❌ <b>No</b> usa Servicios de Accesibilidad (no puede hacer clics por ti ni leer contraseñas).</li>
+            <li>• 🔍 <b>Compruébalo tú mismo:</b> puedes analizar el APK en <b>VirusTotal</b> o revisar <i>Ajustes → Aplicaciones → StreamVoz → Permisos</i> en Android.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px;">
+        <h3>⚠️ ¿Por qué Android muestra "App de origen desconocido" al instalar?</h3>
+        <p>Porque StreamVoz se distribuye actualmente en <b>Beta directa</b> antes de su lanzamiento en Google Play Store. Al descargar cualquier APK fuera de la tienda, Android muestra ese aviso estándar por defecto.</p>
+      </div>
+    </section>
+
+    <section id="novedades">
+      <h2 class="sec-title">✨ Últimas Actualizaciones</h2>
+      <p class="sec-sub">Historial de mejoras recientes en StreamVoz.</p>
+      <div class="grid-2">
+        <div class="card">
+          <span class="ver-tag">v{{ version_name }} (Actual)</span>
+          <h3>Estudio Táctil, Bolita AZ y Privacidad</h3>
+          <ul>
+            <li>• <b>Intro y Outro editables con los dedos:</b> arrastra con 1 dedo y cambia el tamaño con 2 dedos del título, contador y chat en vivo.</li>
+            <li>• <b>Bolita flotante renovada:</b> acoplamiento automático al borde, menú animado y foto de perfil personalizada.</li>
+            <li>• <b>Contador Extensible:</b> suma tiempo automáticamente cuando envían regalos.</li>
+            <li>• <b>Privacidad y Términos dentro de la app:</b> explicación clara para nuevos usuarios en la pestaña Cuenta.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <span class="ver-tag old">v2.9.55 – v2.9.58</span>
+          <h3>Alertas por Video, Catálogo Completo y DBL</h3>
+          <ul>
+            <li>• <b>Duración real del video:</b> las alertas generales, seguir, compartir y regalos pueden durar exactamente lo que dura tu MP4.</li>
+            <li>• <b>Catálogo de regalos completo:</b> añadidos regalos de 1000+ monedas como Galaxia, Lluvia de estrellas y Super GG.</li>
+            <li>• <b>Reto DBL mejorado:</b> nuevos diseños de cartas, Final Flash optimizado y vitrina flotante editable en vivo.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="terminos">
+      <h2 class="sec-title">📜 Términos y Condiciones de Uso</h2>
+      <div class="card">
+        <ul>
+          <li>1. <b>Uso del @usuario:</b> StreamVoz lee exclusivamente eventos públicos del directo conectado. Cada creador es responsable de conectar su propio canal o contar con permiso del titular.</li>
+          <li>2. <b>Contenido personalizado:</b> Los videos, imágenes, audios y textos que subas en tus alertas o escenas son responsabilidad exclusiva del usuario.</li>
+          <li>3. <b>Uso justo:</b> No está permitido automatizar conexiones masivas o saturar los servidores de StreamVoz.</li>
+          <li>4. <b>Servicio Beta:</b> La aplicación se ofrece en desarrollo continuo; puedes consultar novedades y reportar errores directamente desde la app o las redes del creador.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      StreamVoz • Creado por <b>Dygettito137</b> • <a href="{{ apk_url }}" style="color:#38bdf8;">Descargar APK v{{ version_name }}</a>
+    </div>
+  </footer>
+</body>
+</html>
